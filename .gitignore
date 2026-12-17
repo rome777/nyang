@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+.env*
+*.log
+android/
+ios/
+.vercel/
+*.apk
+*.jks
+credentials.json

@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "냥이냥이",
+    "slug": "nyang-speed",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false,
+          "cameraPermission": "대회 문제를 자동으로 읽기 위해 카메라를 사용합니다."
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "android": {
+      "package": "kr.nyang.speed",
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "versionCode": 2
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8e37abf8-ebfd-4788-a57a-428ace2c9010"
+      }
+    },
+    "owner": "somsaps",
+    "icon": "./icon.png",
+    "version": "1.0.1"
+  }
+}
