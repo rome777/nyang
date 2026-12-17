@@ -7,7 +7,7 @@ if($Stop){
   adb shell am start -n kr.nyang.speed/.MainActivity
   exit
 }
-if(-not (adb shell dumpsys package kr.nyang.speed | Select-String 'versionName=1\.0\.3$')){throw '1.0.3 설치 확인 필요'}
+if(-not (adb shell dumpsys package kr.nyang.speed | Select-String 'versionName=1\.0\.4$')){throw '1.0.4 설치 확인 필요'}
 adb reverse tcp:18792 tcp:18792
 adb shell am start -S -n kr.nyang.speed/.MainActivity
 Start-Sleep -Seconds 4

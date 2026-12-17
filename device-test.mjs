@@ -2,6 +2,7 @@ import {createServer} from 'node:http'
 import {writeFileSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import {parse,sample} from './quiz.mjs'
+import {compareModels} from './models.mjs'
 import {solve} from './cloud/solver.mjs'
 
 const dry=process.argv.includes('--dry')
@@ -40,7 +41,7 @@ let size=112,task,seq=0,index=0,done=false,calibrating=true,good=0,started=0
 async function advance(){
  if(index===plan.length){
   done=true
-  await display('<h2>40장 촬영 완료</h2>휴대폰을 내려놓아도 됩니다.<p>같은 AI로 채점 중입니다.</p>')
+  await display('<h2>40장 촬영 완료</h2>휴대폰을 내려놓아도 됩니다.<p>AI 모델별로 채점 중입니다.</p>')
   await wait(1200)
   await browser.close()
   server.close()
@@ -48,15 +49,21 @@ async function advance(){
   for(const [i,row] of records.entries()){
    const t=performance.now()
    try{
+    if(!row.old){
+     row.models=await compareModels(images[i],row.n,bank[row.n-1].answer)
+     const base=row.models['gpt-4.1-mini']
+     Object.assign(row,{ai:base.ms,correct:base.correct,read:base.read,retry:base.retry,error:!!base.error})
+    }else{
     const r=await solve(images[i])
     row.ai=Math.round(performance.now()-t)
     row.read=r.number===row.n&&r.choice>0
     row.correct=row.read&&r.choice===bank[row.n-1].answer
     row.retry=!!r.retried
+    }
    }catch{row.error=true;row.read=false;row.correct=false}
    images[i]=null
    console.log(row.n,row.method,row.ms,row.read,row.correct)
-   writeFileSync('.expo/device.json',JSON.stringify(records))
+   writeFileSync('.expo/device104.json',JSON.stringify(records))
   }
   return
  }
@@ -97,8 +104,8 @@ const server=createServer(async(req,res)=>{
    if(!started)started=Date.now()
    if(seq<=12||seq%10===0)console.log(seq,method,ms,counts)
    if(!dry&&seq>2&&warm.length<20){
-    warm.push({method,ms})
-    writeFileSync('.expo/warm.json',JSON.stringify(warm))
+    warm.push({method,ms,old:q.old})
+    writeFileSync('.expo/warm104.json',JSON.stringify(warm))
    }
    good=ok?good+1:0
    if(good>=2&&seq>=4)calibrating=false
@@ -126,6 +133,6 @@ if(dry){
   while(!task&&!done)await wait(40)
   const q=await (await fetch(url+'/next')).json()
   const image=(await page.locator('main').screenshot({type:'jpeg'})).toString('base64')
-  await fetch(url+'/frame',{method:'POST',body:JSON.stringify({id:q.id,image,ms:0,method:q.old?'original':'preview'})})
+  await fetch(url+'/frame',{method:'POST',body:JSON.stringify({id:q.id,image,ms:0,method:q.old?'legacy':'preview'})})
  }
 }

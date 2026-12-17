@@ -2,6 +2,8 @@ import {execFileSync} from 'node:child_process'
 import {writeFileSync} from 'node:fs'
 const entries=execFileSync('git',['log','--format=%H%x09%s'],{encoding:'utf8'}).trim().split('\n')
 const notes={
+ 'dea0474':['첫 프레임 처리 시간을 대기 시간에 포함하고 문제 전환 직후의 확인 간격을 단축했습니다.','두 번째 시도까지 미리보기를 사용하고 그다음부터 원본 사진으로 다시 확인합니다.'],
+
  '7ac82ec':['Expo Camera를 소스에서 직접 컴파일하도록 전환했습니다.','APK 안의 네이티브 메서드와 실기기 촬영 경로를 함께 검사합니다.'],
  'c48f238':['Android에서 연속 두 프레임을 비교한 뒤 파일 저장 없이 JPEG를 만듭니다. 판독 실패 후 재촬영 대기는 650ms에서 120ms로 줄였습니다.','실기기에서 새 경로 10회 모두 기존 촬영으로 전환됐습니다. 네이티브 메서드가 누락돼 배포를 교체했습니다.'],
  'f5fd353':['AI 응답을 문항 번호와 선택지로 압축하고 지연 시 같은 이미지를 한 번 더 요청합니다.','동일 이미지 20장으로 AI 처리 시간 중앙값 825 → 624.5ms, 정답 20 → 20개.'],
