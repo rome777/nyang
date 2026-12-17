@@ -44,7 +44,7 @@ try{
    if(['/','/client.js','/engine.js'].includes(path))return route.continue()
    return route.abort()
  })
- page.on('pageerror',e=>console.log(e.message)); await page.goto(base+'/')
+ page.on('pageerror',e=>console.log(e.message)); await page.goto(base+'/#contest')
  await page.click('#start')
  await page.waitForFunction(()=>window.feed&&document.querySelector('video').readyState>=2&&document.querySelector('#state').textContent==='문제 시작 대기')
  for(n=1;n<=10;n++){

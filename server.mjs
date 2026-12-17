@@ -14,17 +14,32 @@ export async function submit({token,choice},request=fetch){
 export function makeServer(port=8791){
  const game=contest()
  const busy=new Set()
+ const visitors=new Map()
  return createServer(async(req,res)=>{
   const finish=(code,data)=>res.writeHead(code,{'Content-Type':'application/json'}).end(JSON.stringify(data))
   const host='127.0.0.1:'+port
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'")
   res.setHeader('Cache-Control','no-store')
   if(req.headers.host!==host|| (req.headers.origin && req.headers.origin!=='http://'+host))return finish(403,{})
-  if(req.method==='GET'&&['/','/host','/host.js','/client.js','/engine.js'].includes(req.url)){
-   res.writeHead(200,{'Content-Type':(req.url.endsWith('.js')?'text/javascript':'text/html')+'; charset=utf-8'})
-   return res.end(readFileSync(new URL(req.url==='/'?'index.html':req.url==='/host'?'host.html':req.url.slice(1),import.meta.url)))
+  const resource=req.url.split('?')[0]
+  if(req.method==='GET'&&['/','/host','/host.js','/client.js','/engine.js'].includes(resource)){
+   res.writeHead(200,{'Content-Type':(resource.endsWith('.js')?'text/javascript':'text/html')+'; charset=utf-8'})
+   return res.end(readFileSync(new URL(resource==='/'?'index.html':resource==='/host'?'host.html':resource.slice(1),import.meta.url)))
   }
-  if(req.method==='GET'&&req.url==='/state')return finish(200,game.state())
+  if(req.method==='GET'&&req.url.startsWith('/presence?')){
+   const params=new URL(req.url,'http://'+host).searchParams
+   const id=params.get('id'),seat=Number(params.get('seat'))
+   if(!id||id.length>64||!Number.isInteger(seat)||seat<0||seat>20)return finish(400,{})
+   if(seat)visitors.set(id,{seat,at:Date.now()})
+   else visitors.delete(id)
+   return finish(200,{seat})
+  }
+  if(req.method==='GET'&&req.url==='/state'){
+   for(const [id,v] of visitors)if(Date.now()-v.at>4000)visitors.delete(id)
+   const q=game.state()
+   const connected=[...new Set([...q.participants,...Array.from(visitors.values(),v=>v.seat)])]
+   return finish(200,{...q,connected})
+  }
   if(req.method==='GET'&&req.url==='/events'){
    const controller=new AbortController()
    res.on('close',()=>controller.abort())

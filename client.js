@@ -17,9 +17,27 @@ function target(){
 $('#target').onchange=target
 $('#target').options[2].text='공식 서버 · 그루 10'
 $('#target').options[0].text='내 PC 연습'
-const localPractice=location.hash==='#practice'
+const localPractice=location.hash!=='#contest'
 $('#target').value=localPractice?'practice':'contest'
-if(localPractice)$('#seat').value='10'
+$('#seat').value='10'
+mode=$('#target').value
+seat=10
+const visitor=crypto.randomUUID()
+let registered=0
+async function heartbeat(){
+ const n=!document.hidden&&$('#target').value==='practice'?Number($('#seat').value):0
+ if(!n&&!registered)return
+ registered=n
+ try{
+  const r=await fetch('/presence?id='+visitor+'&seat='+n,{keepalive:!n,signal:AbortSignal.timeout(2000)})
+  if(n&&registered===n&&r.ok)$('#notice').textContent='그루 '+String(n).padStart(2,'0')+' · PC 출제실 접속 중. 자동 인식을 시작하면 제출에 참여합니다.'
+ }catch{if(n&&registered===n)$('#notice').textContent='PC 출제실 재연결 중'}
+}
+$('#target').addEventListener('change',heartbeat)
+$('#seat').onchange=heartbeat
+setInterval(heartbeat,1200)
+document.addEventListener('visibilitychange',heartbeat)
+heartbeat()
 localStorage.removeItem('nyang.token')
 localStorage.removeItem('nyang.seat')
 target()
@@ -154,7 +172,7 @@ async function begin(){
 let configured=false
 $('#pause').onclick=()=>running?stop():configured?begin():dialog.showModal()
 $('#settings').onclick=()=>{stop();$('#target').value=mode;$('#seat').value=seat;target();dialog.showModal()}
-$('#cancel').onclick=()=>{dialog.close();stop()}
+$('#cancel').onclick=()=>{dialog.close();stop();$('#target').value=mode;$('#seat').value=seat;target();heartbeat()}
 $('#start').onclick=async()=>{
  mode=$('#target').value;seat=+$('#seat').value
  if(mode==='contest'){

@@ -10,8 +10,8 @@ async function api(path,data){
 }
 function draw(q){
  quiz=q
- const {phase,no,left,rows,participants=[]}=q,live=phase==='live',idle=phase==='idle',done=phase==='done'
- const id=q.round+phase+rows.length+participants.join(',')+(idle?bank:'')
+ const {phase,no,left,rows,participants=[],connected=participants}=q,live=phase==='live',idle=phase==='idle',done=phase==='done'
+ const id=q.round+phase+rows.length+participants.join(',')+'|'+connected.join(',')+(idle?bank:'')
  if(marker!==id){
   marker=id
   const lines=bank.trim().split(/\r?\n/)
@@ -25,11 +25,17 @@ function draw(q){
    if(v.length>19)d.style.fontSize='2.05cqw'
    d.prepend(el('i',i+1));return d
   }))
-  txt('#count','접속 '+participants.length+'명')
+  txt('#count','접속 '+connected.length+'명')
   $('#seats').replaceChildren(...Array.from({length:20},(_,i)=>{
    const r=rows.find(x=>x.seat===i+1)
-   const d=el('div','그루'+String(i+1).padStart(2,'0'),!r?(participants.includes(i+1)?'present':''):live?'sent':r.correct?'yes':'no')
+   const d=el('div','그루'+String(i+1).padStart(2,'0'),!r?(participants.includes(i+1)?'present':connected.includes(i+1)?'waiting':''):live?'sent':r.correct?'yes':'no')
    if(r)d.append(el('strong',r.choice),el('small',r.elapsed+'초'))
+   if(connected.includes(i+1)&&(!r||done)){
+    const badge=el('small',participants.includes(i+1)?'인식 중':'접속 중','badge')
+    if(r)d.firstChild.replaceWith(badge)
+    else d.append(badge)
+    if(r)badge.textContent='그루'+String(i+1).padStart(2,'0')+' · '+badge.textContent
+   }
    return d
   }))
   $('#edit').hidden=$('#seconds').hidden=live
