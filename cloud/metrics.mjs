@@ -5,7 +5,7 @@ const valid=x=>Number.isFinite(x)&&x>=0&&x<1000000?x:null
 export function clean(r){
  if(!['local','official'].includes(r.source)||!Number.isInteger(r.no)||r.no<1||!['practice','contest','local'].includes(r.mode))throw Error('invalid')
  const timings=r.timing||{}
- return {source:r.source,mode:r.mode,no:r.no,at:Math.min(Number(r.at)||Date.now(),Date.now()),id:hash(r.id),question:hash(r.question),
+ return {source:r.source,mode:r.mode,no:r.no,at:r.at===null?null:Math.min(Number(r.at)||Date.now(),Date.now()),id:hash(r.id),question:hash(r.question),
  version:/^[a-f0-9]{7,12}$/.test(r.version)?r.version:'미확인',model:/^gpt[-.a-z0-9]{2,25}$/.test(r.model)?r.model:'미확인',
  elapsed:valid(r.elapsed),correct:typeof r.correct==='boolean'?r.correct:null,points:valid(r.points),
  capture:valid(timings.capture),ai:valid(timings.ai),check:valid(timings.check),attempts:valid(timings.attempts)}

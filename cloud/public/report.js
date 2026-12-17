@@ -7,7 +7,7 @@ const num=(x,unit='',d=2)=>Number.isFinite(x)?x.toFixed(d)+unit:'—'
 const signed=(x,u)=>x==null?'—':(x>0?'+':'')+num(x,u)
 const tile=(label,v,note='')=>'<div class="tile"><small>'+label+'</small><span>'+v+'</span><small>'+note+'</small></div>'
 const table=(heads,rows)=>'<div class="scroll"><table><thead><tr>'+heads.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(t=>'<td>'+t+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
-const format=t=>new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
+const format=t=>!t?"이관 · 시각 미상":new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
 const history=await fetch('/versions.json').then(r=>r.json())
 const bench=[
  ['GPT-4.1 mini · PC',[1945,827,645,738,691],[1,1,0,1,1]],
@@ -24,7 +24,11 @@ function render(){
  const vs=[...new Set(rows.map(r=>r.version))]
  const latest=rows.slice(0,30).reverse()
  $('#data').innerHTML='<div class="grid">'+tile('확인한 제출',s.n+'건','채점 '+s.graded+'건')+tile('정답률',num(s.accuracy,'%',1),'채점된 답만 집계')+tile('접수 시간 중앙값',num(s.elapsed,'초'),'문제 시작 → 접수')+tile('3초 이내 정답',rows.filter(x=>x.correct&&Number.isFinite(x.elapsed)&&x.elapsed<=3).length+'건','채점 '+s.graded+'건 중')+'</div>'+
- (s.n?'<section><h2>최근 접수 시간</h2><div id="bars">'+latest.map(r=>'<i title="'+format(r.at)+' · '+r.elapsed+'초" style="height:'+Math.max(3,100*r.elapsed/Math.max(1,...latest.map(a=>a.elapsed)))+'%;background:'+(r.correct==null?'#82939e':r.correct?'#84efc1':'#ffaf93')+'"></i>').join('')+'</div><p>왼쪽부터 오래된 순 · 초록 정답 / 주황 오답 / 회색 채점 미확인</p></section>':'<section><h2>아직 확인된 제출이 없습니다</h2>첫 제출이 기록되면 이곳에 시간과 정답률이 표시됩니다.</section>')+
+ (rows.some(r=>r.attempts>0)?'<section><h2>재시도와 접수 시간</h2>'+table(['시도','제출','접수 중앙값','마지막 AI 요청 중앙값','정답률'],[true,false].map(first=>{
+  const a=summary(rows.filter(r=>first?r.attempts===1:r.attempts>1))
+  return [first?'한 번에 제출':'두 번 이상',a.n,num(a.elapsed,'초'),num(a.ai,' ms',0),num(a.accuracy,'%',1)]
+ }))+'<p>시도 횟수가 남은 제출만 비교합니다. 문제 난이도와 촬영 환경도 시간에 영향을 줍니다.</p></section>':'')+
+ (s.n?'<section><h2>최근 접수 시간</h2><div id="bars">'+latest.map(r=>'<i title="'+format(r.at)+' · '+r.elapsed+'초" style="height:'+Math.max(3,100*r.elapsed/Math.max(1,...latest.map(a=>a.elapsed)))+'%;background:'+(r.correct==null?'#82939e':r.correct?'#84efc1':'#ffaf93')+'"></i>').join('')+'</div><p>시각 미상은 순서 미확인 · 초록 정답 / 주황 오답 / 회색 채점 미확인</p></section>':'<section><h2>아직 확인된 제출이 없습니다</h2>첫 제출이 기록되면 이곳에 시간과 정답률이 표시됩니다.</section>')+
  '<section><h2>버전별 성적</h2>'+table(['소스','건수','정답률','접수','촬영 준비','AI','제출 전 확인'],vs.map(v=>{const a=summary(rows.filter(r=>r.version===v));return [v,a.n,num(a.accuracy,'%',1),num(a.elapsed,'초'),...[a.capture,a.ai,a.check].map(v=>num(v,' ms',0))]}))+
  '<p>시간은 중앙값입니다. 측정하지 못한 값은 — 로 표시합니다. '+(official?'공식 AI 시간은 Vercel에서 모델을 호출한 시간입니다.':'로컬 AI 시간은 마지막 요청 왕복, 촬영 준비에는 재시도 대기가 포함됩니다.')+'</p></section><section id="compare"></section>'+
  '<section><h2>제출 기록</h2>'+table(['시각 (KST)','문제','결과','접수','점수','시도','AI','모델','소스'],rows.map(r=>[format(r.at),r.no,r.correct==null?'미확인':r.correct?'<b>정답</b>':'<span class="bad">오답</span>',num(r.elapsed,'초'),r.points??'—',r.attempts??'—',num(r.ai,' ms',0),r.model,r.version]))+'</section>'

@@ -2,6 +2,8 @@ import {execFileSync} from 'node:child_process'
 import {writeFileSync} from 'node:fs'
 const entries=execFileSync('git',['log','--format=%H%x09%s'],{encoding:'utf8'}).trim().split('\n')
 const notes={
+ '1b576d6':['로컬 제출을 자동 동기화하고 공식 서버에서 확인한 결과를 별도로 기록합니다. 같은 문제의 접수 시간과 정답률을 비교합니다.','공식 기록은 클라우드 풀이 서버 기준입니다.'],
+
  '1e3d9a0':['그루 10 고정, 사진 자동 인식, 4:3 촬영, 인증 API와 로컬 출제실 도입.','앱 설치와 클라우드 연결을 확인했습니다.'],
  'a6a7826':['투명 배경 고양이 PNG를 추가했습니다.','이미지 변경만 있어 성능 비교에서는 제외합니다.'],
  '0e98586':['60초 연습을 최대 10초로 단축하고 전원 제출 시 대기를 제거했습니다. 판독 실패 대기를 650ms에서 160ms로 줄였습니다.','테스트 15개와 모의 2문제 연속 제출 통과. 진행 속도와 AI 응답 시간은 다른 지표입니다.'],
@@ -9,7 +11,7 @@ const notes={
 }
 const history=entries.map(line=>{
  const [sha,title]=line.split('\t'),id=sha.slice(0,10)
- const [change,test]=notes[id.slice(0,7)]||[title,'비교 가능한 실측은 서버별 리포트에서 확인하세요.']
+ const [change,test]=notes[id.slice(0,7)]||['변경 파일 · '+execFileSync('git',['show','--format=','--name-only',sha],{encoding:'utf8'}).trim().split('\n').join(', '),'비교 가능한 실측은 서버별 리포트에서 확인하세요.']
  const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  return {id,name:escape(title),change:escape(change),test:escape(test)}
 })
