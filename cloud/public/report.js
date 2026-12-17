@@ -13,6 +13,22 @@ const bench=[
  ['GPT-4.1 mini · PC',[1945,827,645,738,691],[1,1,0,1,1]],
  ['GPT-4.1 · PC',[2570,634,794,781,589],[1,1,0,0,1]],
  ['GPT-4.1 mini · Vercel',[2125,1334,964,1244,1291],[1,1,0,0,1]]]
+async function deviceReport(){
+ const {warm,rows}=await fetch('/device.json').then(r=>r.json())
+ const complete=rows.length===40
+ const body=complete?rows:warm
+ const groups=[body.filter(x=>x.method==='original'),body.filter(x=>x.method!=='original')]
+ const time=a=>summary(a.map(x=>({capture:x.ms}))).capture
+ const [before,after]=groups.map(time)
+ const pair=groups.map((a,i)=>[i?'1.0.3 새 방식':'1.0.1 촬영 방식',a.length,num(time(a),' ms',1),num(summary(a).ai,' ms',0),complete?a.filter(r=>r.read).length+'/20':'미측정',complete?a.filter(r=>r.correct).length+'/20':'미측정'])
+ const result=r=>'촬영 '+r.ms+' ms · AI '+num(r.ai,' ms',0)+' · '+(r.error?'요청 실패':!r.read?'판독 실패':r.correct?'정답':'오답')+(r.retry?' · AI 재요청':'')
+ const detail=complete?'<details><summary>20문제별 결과</summary>'+table(['문항','기존','개선'],Array.from({length:20},(_,i)=>[i+1,...groups.map(a=>result(a.find(x=>x.n===i+1)))]))+'</details>':'<p>화면의 네 모서리가 모두 감지되지 않아 채점하지 않았습니다. 첫 두 장을 제외하고 정렬 단계에서 촬영한 시간만 표시합니다.</p>'
+ const delta=before&&after?' · 촬영 중앙값 '+num(Math.abs(1-after/before)*100,'%',1)+(after<before?' 단축':' 증가'):''
+  const same=complete&&groups.every(a=>a.every(r=>r.read&&r.correct))
+ const headline=same?'<p><b>기존과 개선 모두 첫 사진 20개 중 20개 정답</b> · 기존 방식도 모두 판독했기 때문에 판독률 상승은 확인할 수 없습니다.</p>':''
+ document.querySelector('#device').innerHTML='<h2>갤럭시 S21 실기기'+delta+'</h2>'+headline+'<p>2026.12.17 · SM-G991N · 소스 7ac82ec · Android 1.0.3에 기존 1.0.1의 사진 저장·크롭·재압축 코드를 함께 넣어 비교했습니다. 새 방식은 미리보기 두 장의 선명도를 비교해 바로 JPEG로 압축합니다.</p>'+table(['촬영 방식','표본','촬영 중앙값','AI 중앙값','첫 사진 판독','첫 사진 정답'],pair)+'<p>촬영 요청부터 전송용 이미지 준비까지 측정했습니다. 새 방식에서 일반 사진으로 전환한 횟수는 '+groups[1].filter(x=>x.method==='fallback').length+'회입니다.</p>'+detail+(complete?'<p>PC 화면의 연습 문제 20개를 후면 카메라로 촬영했습니다. 문제마다 기존 방식과 새 방식의 순서를 바꾸고 모서리 표시 4개를 확인했습니다. 촬영 후 사진을 PC에서 GPT-4.1 mini로 채점했습니다. AI 시간은 PC에서 API를 호출한 시간입니다. 휴대폰 업로드와 공식 접수 시간은 측정하지 않았습니다. 문제 번호가 일치하고 유효한 보기가 나오면 판독 성공입니다. 동일 사진 AI 재요청은 '+rows.filter(r=>r.retry).length+'회입니다. 재촬영과 공식 제출은 없습니다.</p>':'')
+ if(location.hash==='#device')document.querySelector('#device').scrollIntoView()
+}
 async function experiment(){
  const [rows,pilot]=await Promise.all(['/compare.json','/pilot.json'].map(url=>fetch(url).then(r=>r.json())))
  const results=(data,k,label)=>{
@@ -20,11 +36,11 @@ async function experiment(){
   return [label,a.filter(x=>x.read&&!x.retried).length+'/20',a.filter(x=>x.correct).length+'/20',num(summary(a.map(x=>({ai:x.ms}))).ai,' ms',1),Math.max(...a.map(x=>x.ms))+' ms']
  }
  const cell=x=>x.ms+' ms · '+(x.timeout?'시간 초과':x.correct?'정답':'실패')+(x.retried?' (재요청)':'')
- document.querySelector('h1').insertAdjacentHTML('afterend','<section id="experiment"><h2>같은 사진 20장 · AI 처리 시간 24.3% 단축</h2><p>GPT-4.1 mini · PC에서 4:3 연습 화면에 흐림과 기울기를 적용했습니다. 문제마다 호출 순서를 교대했습니다. 촬영과 실제 제출 시간은 제외했습니다.</p>'+table(['조건','첫 요청 판독','정답','중앙값','최장'],[results(rows,'before','기존 ac7d971'),results(rows,'after','간결한 응답 + 재요청'),results(pilot,'before','예비 · 기존'),results(pilot,'after','예비 · 간결한 응답')])+'<p>20문제 중 14문제에서 단축됐습니다. 13번은 2.6초 뒤 같은 사진으로 한 번 더 요청했습니다. 첫 요청 판독은 문항 번호가 맞고 유효한 보기가 나온 경우입니다. 실물 카메라 인식률은 별도 측정이 필요합니다.</p><h2>웹 모의 카메라 · 10문제</h2><p>Chrome에서 같은 영상 생성 코드와 200ms 고정 모의 AI를 사용했습니다. 두 버전 모두 10건 제출에 성공했습니다. 단위는 중앙값입니다.</p>'+table(['조건','촬영 준비','제출 전 확인','모의 전체'],[['기존','100 ms','56.5 ms','363.5 ms'],['선명도 비교 + 새 프레임 감지','77 ms','28.5 ms','314 ms']])+'<details><summary>문항별 결과와 예비 실험</summary><p>예비 실험 5번은 시간 초과로 중단 후 해당 쌍부터 다시 실행했습니다. 최종 실험은 순서를 반대로 시작했습니다.</p>'+table(['문항','기존','개선','예비 기존','예비 변경'],rows.map((x,i)=>[x.n,cell(x.before),cell(x.after),cell(pilot[i].before),cell(pilot[i].after)]))+'</details></section>')
+ document.querySelector('#device').insertAdjacentHTML('afterend','<section id="experiment"><h2>같은 사진 20장 · AI 처리 시간 24.3% 단축</h2><p>GPT-4.1 mini · PC에서 4:3 연습 화면에 흐림과 기울기를 적용했습니다. 문제마다 호출 순서를 교대했습니다. 촬영과 실제 제출 시간은 제외했습니다.</p>'+table(['조건','첫 요청 판독','정답','중앙값','최장'],[results(rows,'before','기존 ac7d971'),results(rows,'after','간결한 응답 + 재요청'),results(pilot,'before','예비 · 기존'),results(pilot,'after','예비 · 간결한 응답')])+'<p>20문제 중 14문제에서 단축됐습니다. 13번은 2.6초 뒤 같은 사진으로 한 번 더 요청했습니다. 첫 요청 판독은 문항 번호가 맞고 유효한 보기가 나온 경우입니다. 실물 카메라 인식률은 별도 측정이 필요합니다.</p><h2>웹 모의 카메라 · 10문제</h2><p>Chrome에서 같은 영상 생성 코드와 200ms 고정 모의 AI를 사용했습니다. 두 버전 모두 10건 제출에 성공했습니다. 단위는 중앙값입니다.</p>'+table(['조건','촬영 준비','제출 전 확인','모의 전체'],[['기존','100 ms','56.5 ms','363.5 ms'],['선명도 비교 + 새 프레임 감지','77 ms','28.5 ms','314 ms']])+'<details><summary>문항별 결과와 예비 실험</summary><p>예비 실험 5번은 시간 초과로 중단 후 해당 쌍부터 다시 실행했습니다. 최종 실험은 순서를 반대로 시작했습니다.</p>'+table(['문항','기존','개선','예비 기존','예비 변경'],rows.map((x,i)=>[x.n,cell(x.before),cell(x.after),cell(pilot[i].before),cell(pilot[i].after)]))+'</details></section>')
 }
 function versions(){
- $('#body').innerHTML='<h1>버전별 변경 기록</h1><p>앱 빌드와 소스 커밋은 별도로 관리합니다. 시각은 한국 기준입니다.</p><section><h2>동일 예시 5문제 · 실제 AI 호출</h2>'+table(['모델 · 경로','정답','중앙값','문제별 시간 (ms)'],bench.map(([name,t,c])=>[name,c.reduce((a,b)=>a+b)+'/5',num(summary(t.map(ai=>({ai}))).ai,' ms',0),t.join(' · ')]))+
- '<p>PC에서 만든 이미지로 측정한 풀이 요청 시간입니다. 촬영과 대회 제출은 포함하지 않습니다. 모델과 호출 경로, 지시문이 달라 차이의 원인을 한 가지로 단정할 수 없습니다. 세 조건 모두 3번 단위 계산에 실패했습니다.</p></section><section><h2>Android 배포</h2><article><b>1.0.1</b> · 세로 고정, 4:3 촬영, 사진 최대 1408×1056, 구간 시간 표시. 기존 기기 등록 유지.</article><article><b>1.0.0</b> · 가로 화면, 3:2 촬영, 그루 10 고정, 기기 보안 저장소와 클라우드 풀이 도입.</article></section><section><h2>소스 이력</h2>'+history.map(h=>'<article><b>'+h.name+'</b>　<code>'+h.id+'</code><p>'+h.change+'</p><small>'+h.test+'</small></article>').join('')+'</section>'
+ $('#body').innerHTML='<h1>버전별 변경 기록</h1><section id="device"></section><p>앱 빌드와 소스 커밋은 별도로 관리합니다. 시각은 한국 기준입니다.</p><section><h2>동일 예시 5문제 · 실제 AI 호출</h2>'+table(['모델 · 경로','정답','중앙값','문제별 시간 (ms)'],bench.map(([name,t,c])=>[name,c.reduce((a,b)=>a+b)+'/5',num(summary(t.map(ai=>({ai}))).ai,' ms',0),t.join(' · ')]))+
+ '<p>PC에서 만든 이미지로 측정한 풀이 요청 시간입니다. 촬영과 대회 제출은 포함하지 않습니다. 모델과 호출 경로, 지시문이 달라 차이의 원인을 한 가지로 단정할 수 없습니다. 세 조건 모두 3번 단위 계산에 실패했습니다.</p></section><section><h2>Android 배포</h2><article><b>1.0.3</b> · 카메라 모듈 직접 컴파일. 선명한 미리보기 선택, 메모리에서 JPEG 압축, 판독 실패 시 원본 사진 재촬영, 공식 제출 없는 USB 비교 모드.</article><article><b>1.0.2</b> · 실기기 확인에서 새 네이티브 메서드가 누락되어 기존 촬영으로 전환됐습니다. 개선 수치에서 제외했습니다.</article><article><b>1.0.1</b> · 세로 고정, 4:3 촬영, 사진 최대 1408×1056, 구간 시간 표시. 기존 기기 등록 유지.</article><article><b>1.0.0</b> · 가로 화면, 3:2 촬영, 그루 10 고정, 기기 보안 저장소와 클라우드 풀이 도입.</article></section><section><h2>소스 이력</h2>'+history.map(h=>'<article><b>'+h.name+'</b>　<code>'+h.id+'</code><p>'+h.change+'</p><small>'+h.test+'</small></article>').join('')+'</section>'
 }
 let all=[]
 function render(){
@@ -32,7 +48,7 @@ function render(){
  const s=summary(rows)
  const vs=[...new Set(rows.map(r=>r.version))]
  const latest=rows.slice(0,30).reverse()
- $('#data').innerHTML='<p><a href="/versions#experiment">동일 사진 20장으로 비교한 AI 처리 시간 보기 →</a></p><div class="grid">'+tile('확인한 제출',s.n+'건','채점 '+s.graded+'건')+tile('정답률',num(s.accuracy,'%',1),'채점된 답만 집계')+tile('접수 시간 중앙값',num(s.elapsed,'초'),'문제 시작 → 접수')+tile('3초 이내 정답',rows.filter(x=>x.correct&&Number.isFinite(x.elapsed)&&x.elapsed<=3).length+'건','채점 '+s.graded+'건 중')+'</div>'+
+ $('#data').innerHTML='<p><a href="/versions#device">Android 실기기 촬영 비교 →</a></p><p><a href="/versions#experiment">동일 사진 20장으로 비교한 AI 처리 시간 보기 →</a></p><div class="grid">'+tile('확인한 제출',s.n+'건','채점 '+s.graded+'건')+tile('정답률',num(s.accuracy,'%',1),'채점된 답만 집계')+tile('접수 시간 중앙값',num(s.elapsed,'초'),'문제 시작 → 접수')+tile('3초 이내 정답',rows.filter(x=>x.correct&&Number.isFinite(x.elapsed)&&x.elapsed<=3).length+'건','채점 '+s.graded+'건 중')+'</div>'+
  (rows.some(r=>r.attempts>0)?'<section><h2>재시도와 접수 시간</h2>'+table(['시도','제출','접수 중앙값','마지막 AI 요청 중앙값','정답률'],[true,false].map(first=>{
   const a=summary(rows.filter(r=>first?r.attempts===1:r.attempts>1))
   return [first?'한 번에 제출':'두 번 이상',a.n,num(a.elapsed,'초'),num(a.ai,' ms',0),num(a.accuracy,'%',1)]
@@ -53,7 +69,7 @@ function render(){
   $('#from').onchange=$('#to').onchange=compare;compare()
  }
 }
-if(route==='versions'){versions();experiment()}
+if(route==='versions'){versions();deviceReport();experiment()}
 else{
  $('#body').innerHTML='<h1>'+(official?'공식 서버':'로컬 연습')+' 리포트</h1><p>'+(official?'공식 서버에서 확인한 그루 10 기록입니다. 공개 시점에 수집하지 못한 결과는 누락될 수 있습니다. 소스는 AI 서버 버전이며 앱 버전은 미수집입니다.':'PC 출제실에 제출된 그루 10의 기록입니다. 소스는 로컬 서버 버전입니다.')+'</p><div class="line"><small id="updated"></small>'+(official?'<select id="mode"><option value="">전체</option><option value="practice">공식 연습</option><option value="contest">실전</option></select>':'')+'</div><div id="data"></div>'
  async function load(){
