@@ -1,13 +1,43 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>냥이냥이 · 출제실</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101d22;color:#f7fbf8;font-family:system-ui,sans-serif;letter-spacing:-.03em}main{width:min(96vw,157vh,1550px);margin:auto;padding:2vh 0}header,footer,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin-bottom:2vh}header strong{font-size:23px}b,.accent,a{color:#82efc3}a{text-decoration:none;font-weight:700}button,select{border:0;background:#284048;color:white;padding:12px 17px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}button:hover{filter:brightness(1.18)}.primary{background:#82efc3;color:#14282b}article{display:grid;grid-template-columns:2.3fr 1fr;gap:1.4vw}section{border-radius:22px;padding:4%;background:#fbfaf3;color:#14282b;display:flex;flex-direction:column;aspect-ratio:1.5;container-type:inline-size;min-width:0;justify-content:space-between}section .line{font-size:2.5cqw;font-weight:750;color:#30695e}#clock{font-size:3.4cqw;font-variant-numeric:tabular-nums}progress{width:100%;height:7px;accent-color:#078660}h1{font-size:5cqw;line-height:1.27;word-break:keep-all;overflow-wrap:anywhere;margin:auto 0}#options{display:grid;gap:1.1cqw}#options div{font-weight:650;font-size:3cqw;display:flex;align-items:center;gap:2cqw;border:1px solid #d2ddd6;border-radius:1.4cqw;padding:1.3cqw 2cqw;background:white;overflow-wrap:anywhere}i{font-style:normal;display:inline-grid;place-items:center;background:#eaf0ed;border-radius:50%;width:4.5cqw;height:4.5cqw;flex-shrink:0}#options .yes,.yes{background:#86edbb;color:#10352a}.no{background:#ffafa0;color:#461b19}aside{display:flex;flex-direction:column;gap:12px;min-width:0}#seats{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(5,1fr);gap:6px;flex:1}#seats div{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:12px;background:#20343b;font-size:clamp(12px,1.2vw,20px);font-weight:700}#seats .sent{background:#40636e}#seats .yes{background:#82efc3}#seats .no{background:#ffafa0}small{font-size:.8em;font-weight:500;opacity:.8}footer{margin-top:2vh;color:#b9cbca}dialog{background:#183038;color:white;border:1px solid #476068;border-radius:20px;width:min(840px,95vw);padding:24px}dialog::backdrop{background:#041116cc}textarea{width:100%;background:#f9fcfb;color:#183036;border:0;border-radius:12px;padding:14px;height:40vh;font:15px/1.8 system-ui}p{line-height:1.65}#err{color:#ffbda6}table{width:100%;text-align:left;border-spacing:8px}td{border-bottom:1px solid #355059;padding:5px}[hidden]{display:none!important}
-@media(max-width:800px){article{grid-template-columns:1fr}header,nav,footer{flex-wrap:wrap}#seats{grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,52px)}button,select{font-size:14px;padding:10px}main{width:94vw}}
-</style>
-<main><header><strong><b>ฅ</b> 냥이냥이 <small>출제실</small></strong><nav><a href="/" target="_blank">카메라 앱 ↗</a><button id="edit">문제 편집</button><button id="stats">기록</button><button id="full">전체 화면</button></nav></header>
-<article><section><div class="line"><span id="label"></span><span id="clock"></span></div><progress max="1"></progress><h1>출제실 연결 중</h1><div id="options"></div></section>
-<aside><div class="line"><strong>실시간 제출</strong><b id="count">0 / 20</b></div><div id="seats"></div></aside></article>
-<footer><span id="note"></span><nav><select id="seconds" aria-label="제한 시간"><option>60</option><option>30</option><option>20</option><option>10</option></select><button id="end" hidden>종료</button><button class="primary" id="action" disabled>시작</button></nav></footer>
+*{box-sizing:border-box}body{margin:0;background:#101d22;color:#f7fbf8;font-family:system-ui,sans-serif;letter-spacing:-.03em}main{width:min(96vw,157vh,1550px);margin:auto;padding:2vh 0}header,footer,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin-bottom:2vh}header strong{font-size:23px}b,.accent,a{color:#82efc3}a{text-decoration:none;font-weight:700}button,select{border:0;background:#284048;color:white;padding:12px 17px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}button:hover{filter:brightness(1.18)}.primary{background:#82efc3;color:#14282b}dialog{background:#183038;color:white;border:1px solid #476068;border-radius:20px;width:min(840px,95vw);padding:24px}dialog::backdrop{background:#041116cc}textarea{width:100%;background:#f9fcfb;color:#183036;border:0;border-radius:12px;padding:14px;height:40vh;font:15px/1.8 system-ui}p{line-height:1.65}#err{color:#ffbda6}table{width:100%;text-align:left;border-spacing:8px}td{border-bottom:1px solid #355059;padding:5px}[hidden]{display:none!important}
+
+body{background:#080910;color:#f7f8ff;margin:0}
+main{width:min(100vw,calc((100dvh - 74px)*1.78));padding:0;margin:auto;container-type:inline-size}
+header{height:5cqw;background:#ffd21a;color:#0a0d17;font-size:3.05cqw;font-weight:950;justify-content:center;margin:0;letter-spacing:.04em}
+article{background:#0e0f1c;display:grid;grid-template-columns:58.4fr 39.6fr;gap:2cqw;padding:1.45cqw 1.8cqw;height:51cqw}
+section{min-width:0;display:grid;grid-template-rows:5.2cqw 1fr 27cqw;gap:1cqw}
+section .line{color:#6deaf8;font-size:2.55cqw;font-weight:800}
+#clock{color:#ff3349;font-size:5.7cqw;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+h1{font-size:3.25cqw;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;margin:.55cqw 0 0}
+#options,#seats{display:grid;gap:.7cqw;min-width:0}
+#options{grid-template-rows:repeat(4,1fr)}
+#options div,#seats div{display:flex;align-items:center;background:#161c31;border:.18cqw solid #38425e;border-radius:.85cqw}
+#options div{padding:0 1.25cqw;gap:1.1cqw;font-size:2.55cqw;font-weight:600;line-height:1.1;overflow-wrap:anywhere}
+i{display:grid;place-items:center;flex-shrink:0;background:#60eafa;color:#071729;font-size:2.6cqw;border-radius:50%;font-style:normal;font-weight:900;width:4.3cqw;height:4.3cqw}
+#seats{height:100%;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(5,1fr);gap:.55cqw}
+#seats div{flex-direction:column;justify-content:flex-start;padding-top:.8cqw;gap:.1cqw;font-size:1.25cqw;color:#cdd3e5;border-radius:.7cqw}
+#seats strong{font-size:3.15cqw;line-height:1.08;color:white}
+#seats small{font-size:1.25cqw;color:#69edff}
+#seats .present{border-color:#8597bb}
+#seats .sent{border-color:#66e9ff;background:#1b2d4e}
+#seats .yes,#options .yes{border-color:#52f493;background:#0d592f}
+#seats .yes strong,#seats .yes small{color:#57ff94}
+#seats .no{border-color:#ff656e;background:#611925}
+#seats .no strong{color:#ff7b7b}
+#options .yes i{background:#56f897}
+#options .dim{opacity:.34}
+footer{display:flex;flex-wrap:wrap;gap:8px;padding:10px 4px;font-size:14px;color:#c3ccda}
+nav{flex-wrap:wrap;gap:6px}
+button,select{font-size:14px;padding:10px 12px;border-radius:8px}
+#note{max-width:49ch}
+@media(max-width:850px){footer{font-size:12px}button,select{font-size:12px;padding:8px}}
+</style><main>
+<header>연습 PRACTICE</header>
+<article><section><div class="line"><span id="label"></span><span id="clock"></span></div><h1>출제실 연결 중</h1><div id="options"></div></section>
+<div id="seats"></div></article>
+<footer><span id="note"></span><nav><b id="count"></b><a href="/#practice" target="_blank">카메라 ↗</a><button id="edit">문제 편집</button><button id="stats">기록</button><button id="full">전체 화면</button><select id="seconds" aria-label="제한 시간"><option value="10">10초</option><option value="7">7초</option><option value="5">5초</option></select><button id="end" hidden>종료</button><button class="primary" id="action" disabled>시작</button></nav></footer>
 </main>
 <dialog id="editor"><div class="line"><strong>문제 편집</strong><button id="reset">기본 20문제</button></div><p>한 줄에 한 문제씩 입력하세요. 문제 | 보기 1 | 보기 2 | 보기 3 | 보기 4 | 정답 번호</p><textarea aria-label="문제 목록"></textarea><p id="err"></p><div class="line"><button id="cancel">취소</button><button id="save" class="primary">저장</button></div></dialog>
-<dialog id="results"><div class="line"><strong>완료한 문제 기록</strong><button id="close">닫기</button></div><p id="summary"></p><table><thead><tr><th>문제</th><th>자리</th><th>제출</th><th>정답</th><th>시간</th><th>점수</th></tr></thead><tbody></tbody></table></dialog>
+<dialog id="results"><div class="line"><strong>완료한 문제 기록</strong><button id="close">닫기</button></div><p id="summary"></p><table><thead><tr><th>문제</th><th>자리</th><th>제출</th><th>정답</th><th>시간</th><th>점수</th><th>촬영 / AI / 확인 (ms)</th></tr></thead><tbody></tbody></table></dialog>
 <script type="module" src="/host.js"></script></html>

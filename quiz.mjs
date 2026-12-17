@@ -29,56 +29,73 @@ export function parse(text){
  })
 }
 export function contest(now=Date.now){
- let bank=parse(sample),index=0,phase='idle',duration=60,deadline=0,round='',rows=[],past=[]
+ let bank=parse(sample),index=0,phase='idle',duration=10,deadline=0,round='',rows=[],past=[]
+ const present=new Map()
+ const validSeat=seat=>Number.isInteger(seat)&&seat>=1&&seat<=20
+ function attendees(){
+  for(const [seat,t] of present)if(now()-t>3500)present.delete(seat)
+  return [...present.keys()]
+ }
  function next(){
   round=randomUUID();phase='live';deadline=now()+duration*1000;rows=[]
  }
- function reveal(){
-  phase='reveal';deadline=now()+5000
+ function finish(stop=false){
   past.push({no:index+1,answer:bank[index].answer,rows})
+  if(stop||index+1>=bank.length){phase='done';deadline=0}
+  else{index++;next()}
  }
  function sync(){
-  if(now()<deadline)return
-  if(phase==='live')reveal()
-  else if(phase==='reveal'){
-   if(index+1>=bank.length)phase='done'
-   else {index++;next()}
-  }
+  if(phase!=='live')return
+  const seats=attendees()
+  if(now()>=deadline||(rows.length&&seats.every(n=>rows.some(r=>r.seat===n))))finish()
+ }
+ function presence(seat,leave=false){
+  if(!validSeat(seat))return
+  if(leave)present.delete(seat)
+  else present.set(seat,now())
+  sync()
  }
  function state(){
   sync()
   const {title,options,answer}=bank[index]
-  return {phase,round,no:index+1,count:bank.length,duration,left:Math.max(0,deadline-now()),title,options,
-   answer:['reveal','done'].includes(phase)?answer:null,
-   rows:phase==='live'?rows.map(({seat,choice,elapsed})=>({seat,choice,elapsed})):rows,past}
+  return {phase,round,no:index+1,count:bank.length,duration,left:Math.max(0,deadline-now()),title,options,participants:attendees(),
+   answer:phase==='done'?answer:null,rows:phase==='live'?rows.map(({seat,choice,elapsed})=>({seat,choice,elapsed})):rows,past}
  }
- function control({action,text,seconds,expected}){
+ function control({action,text,seconds=10,expected,expectedRound}){
   sync()
-  if(expected!==undefined&&expected!==phase)throw Error('화면이 바뀌었습니다. 다시 시도하세요.')
-  if(action==='start'&&['idle','done'].includes(phase)){
-   if(![10,20,30,60].includes(seconds))throw Error('제한 시간을 확인하세요.')
-   bank=parse(text);duration=seconds;past=[];index=0;next()
-  }else if(action==='reveal'&&phase==='live')reveal()
-  else if(action==='end'&&['live','reveal'].includes(phase)){if(phase==='live')reveal();phase='done';deadline=0}
+  if((expected!==undefined&&expected!==phase)||(expectedRound!==undefined&&expectedRound!==round))throw Error('진행 상태가 변경되었습니다.')
+  if(action==='start'&&phase!=='live'){
+   if(!Number.isInteger(seconds)||seconds<1)throw Error('제한 시간을 확인하세요.')
+   bank=parse(text);duration=Math.min(10,seconds);past=[];index=0;next()
+  }else if(action==='reveal'&&phase==='live')finish()
+  else if(action==='end'&&phase==='live')finish(true)
   else throw Error('진행 상태를 확인하세요.')
   return state()
  }
- function answer({token,choice,round:requested}){
+ function answer({token,choice,round:requested,timing}){
   sync()
   const fail=(error,message)=>({ok:false,error,message})
   if(typeof token!=='string'||!Number.isInteger(choice))return fail('invalid_request','토큰과 정수 번호가 필요합니다.')
   if(!/^LOCAL0(0[1-9]|1[0-9]|20)$/.test(token))return fail('unknown_token','연습 자리 번호 확인')
-  if(!Number.isInteger(choice)||choice<1||choice>4)return fail('invalid_choice','1~4 정수만 허용')
+  if(choice<1||choice>4)return fail('invalid_choice','1~4 정수만 허용')
   if(requested!==undefined&&requested!==round)return fail('time_over','문제가 변경됨')
-  if(phase!=='live')return fail(phase==='reveal'?'time_over':'no_active_question','진행 중인 문제 없음')
+  if(phase!=='live')return fail('no_active_question','진행 중인 문제 없음')
   const seat=Number(token.slice(-2))
   if(rows.some(r=>r.seat===seat))return fail('already_answered','첫 답만 인정')
-  const elapsed=Number(((now()-deadline)/1000+duration).toFixed(2))
+  const left=deadline-now()
+  if(left<=0)return fail('time_over','시간 종료')
+  const elapsed=Number((duration-left/1000).toFixed(2))
   const correct=choice===bank[index].answer
   const points=correct?Math.max(500,Math.round(1000-elapsed*500/60)):0
   const row={seat,choice,elapsed,correct,points}
+  if(timing&&['capture','ai','check','attempts'].every(k=>Number.isInteger(timing[k])&&timing[k]>=0&&timing[k]<=60000)){
+   const {capture,ai,check,attempts}=timing
+   row.timing={capture,ai,check,attempts}
+  }
+  const result={ok:true,mode:'practice',question_no:index+1,...row}
   rows.push(row)
-  return {ok:true,mode:'practice',question_no:index+1,...row}
+  sync()
+  return result
  }
- return {state,control,answer}
+ return {state,control,answer,presence}
 }

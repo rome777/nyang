@@ -13,7 +13,7 @@ export async function submit({token,choice},request=fetch){
 }
 export function makeServer(port=8791){
  const game=contest()
- let busy=false
+ const busy=new Set()
  return createServer(async(req,res)=>{
   const finish=(code,data)=>res.writeHead(code,{'Content-Type':'application/json'}).end(JSON.stringify(data))
   const host='127.0.0.1:'+port
@@ -62,9 +62,11 @@ export function makeServer(port=8791){
     return finish(200,{phase:({open:'live',lobby:'idle',revealed:'reveal',finished:'done'})[phase]||'idle',mode,no,round:mode+'-'+no,seats:submitted,submitted,left})
    }catch{return finish(503,{})}
   }
-  if(req.method==='GET'&&req.url==='/signal'){
-   const {phase,round,no,rows}=game.state()
-   return finish(200,{phase,round,no,seats:rows.map(x=>x.seat)})
+  if(req.method==='GET'&&req.url.startsWith('/signal')){
+   const params=new URL(req.url,'http://'+host).searchParams
+   game.presence(Number(params.get('seat')),params.has('leave'))
+   const {phase,round,no,rows,left}=game.state()
+   return finish(200,{phase,round,no,left,seats:rows.map(x=>x.seat)})
   }
   if(req.method==='GET'&&req.url==='/sample')return finish(200,{text:sample})
   if(req.url==='/health')return finish(200,{ready:!!process.env.OPENAI_API_KEY})
@@ -97,13 +99,14 @@ export function makeServer(port=8791){
     if(data.mode!=='contest'||data.token!==JSON.parse(readFileSync(new URL('.env.seats',import.meta.url),'utf8'))[10])return finish(400,{})
     return finish(200,await submit(data))
    }
-   if(busy||!process.env.OPENAI_API_KEY)return finish(503,{})
-   solving=busy=true
+   const channel=Number.isInteger(data.localSeat)&&data.localSeat>=1&&data.localSeat<=20?String(data.localSeat):'main'
+   if(busy.has(channel)||!process.env.OPENAI_API_KEY)return finish(503,{})
+   solving=channel;busy.add(channel)
    const {image}=data
    if(typeof image!=='string'||!image.startsWith('/9j/'))return finish(400,{})
    finish(200,await solve(image))
   }catch(e){console.warn(e.message.startsWith('AI HTTP')?e.message:'판독 실패');finish(502,{})}
-  finally{if(solving)busy=false}
+  finally{if(solving)busy.delete(solving)}
  })
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){

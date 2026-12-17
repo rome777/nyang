@@ -40,12 +40,10 @@ try{
  assert.equal(await app.getAttribute('#token','type'),'text')
  await app.selectOption('#target','practice')
  await app.click('#start')
+ await host.waitForFunction(()=>document.querySelector('#count').textContent==='접속 1명')
+ assert.equal(await host.inputValue('#seconds'),'10')
  await host.click('#action')
- for(let i=1;i<=2;i++){
-  await host.waitForFunction(i=>document.querySelector('#label').textContent.includes('문제 '+i+' /')&&document.querySelector('#count').textContent==='1 / 20',i,{timeout:12000})
-  await host.click('#action')
-  await host.waitForSelector('.yes')
- }
+ await host.waitForFunction(()=>document.querySelector('#label').textContent.includes('종료'),null,{timeout:8000})
  await host.click('#stats')
  assert.match(await host.innerText('#summary'),/100%/)
  assert.equal(calls,2)

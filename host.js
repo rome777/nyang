@@ -10,36 +10,35 @@ async function api(path,data){
 }
 function draw(q){
  quiz=q
- const {phase,no,left,duration,rows}=q,live=phase==='live',wait=phase==='reveal',idle=!live&&!wait
- const id=q.round+phase+rows.length+(idle?bank:'')
+ const {phase,no,left,rows,participants=[]}=q,live=phase==='live',idle=phase==='idle',done=phase==='done'
+ const id=q.round+phase+rows.length+participants.join(',')+(idle?bank:'')
  if(marker!==id){
   marker=id
   const lines=bank.trim().split(/\r?\n/)
   const first=lines[0].split('|')
   const title=idle?first[0]:q.title
-  txt('#label',idle?(phase==='done'?'연습 종료':'시작 전 미리보기')+'  ·  '+lines.length+'문제':'문제 '+no+' / '+q.count+(wait?'  ·  정답 '+q.answer+'번':''))
+  txt('#label',idle?'시작 대기 · '+lines.length+'문제':'문제 '+no+' / '+q.count+(done?' · 종료':''))
   txt('h1',title)
-  $('h1').style.fontSize=title.length>56?'3.45cqw':title.length>35?'4cqw':'5cqw'
+  $('h1').style.fontSize=title.length>56?'2.25cqw':title.length>35?'2.75cqw':'3.25cqw'
   $('#options').replaceChildren(...(idle?first.slice(1,5):q.options).map((v,i)=>{
-   const d=el('div',v,wait&&q.answer===i+1?'yes':'')
-   if(v.length>25)d.style.fontSize='2.4cqw'
+   const d=el('div',v,done?(q.answer===i+1?'yes':'dim'):'')
+   if(v.length>19)d.style.fontSize='2.05cqw'
    d.prepend(el('i',i+1));return d
   }))
-  txt('#count',rows.length+' / 20')
+  txt('#count','접속 '+participants.length+'명')
   $('#seats').replaceChildren(...Array.from({length:20},(_,i)=>{
    const r=rows.find(x=>x.seat===i+1)
-   const d=el('div',String(i+1).padStart(2,'0'),!r?'':live?'sent':r.correct?'yes':'no')
-   if(r)d.append(el('small',r.choice+'번 · '+r.elapsed+'s'))
+   const d=el('div','그루'+String(i+1).padStart(2,'0'),!r?(participants.includes(i+1)?'present':''):live?'sent':r.correct?'yes':'no')
+   if(r)d.append(el('strong',r.choice),el('small',r.elapsed+'초'))
    return d
   }))
-  $('#edit').hidden=$('#seconds').hidden=!idle
-  $('#end').hidden=idle
-  $('#action').hidden=wait
-  txt('#action',idle?(phase==='done'?'다시 시작':'연습 시작'):'정답 공개')
+  $('#edit').hidden=$('#seconds').hidden=live
+  $('#end').hidden=!live
+  txt('#action',live?'다음 문제':done?'다시 시작':'연습 시작')
  }
- txt('#note',idle?'휴대폰에서 연습 모드를 켜고 왼쪽 화면을 맞추세요.':live?'첫 답만 인정 · 정답 1,000점부터 초당 약 8점 차감':no===q.count?'잠시 후 종료됩니다.':'잠시 후 다음 문제로 넘어갑니다.')
- txt('#clock',idle?$('#seconds').value+'초':Math.ceil(left/1000)+'초')
- $('progress').value=idle?1:left/(wait?5000:duration*1000)
+ const prev=q.past.at(-1)
+ txt('#note',prev?'직전 '+prev.no+'번 정답  '+prev.answer+'번 · '+prev.rows.filter(r=>r.correct).length+'/'+prev.rows.length+'명 정답':live?'전원 제출 시 바로 다음 문제로 넘어갑니다.':'휴대폰에서 자동 인식을 먼저 시작하세요.')
+ txt('#clock',idle?$('#seconds').value:Math.ceil(left/1000))
  $('#action').disabled=busy
 }
 async function refresh(){
@@ -51,7 +50,7 @@ async function refresh(){
 async function control(action){
  if(busy)return
  busy=true;revision++;$('#action').disabled=true
- try{const q=await api('/control',{action,expected:quiz.phase,text:bank,seconds:+$('#seconds').value});busy=false;draw(q)}
+ try{const q=await api('/control',{action,expected:quiz.phase,expectedRound:quiz.round,text:bank,seconds:+$('#seconds').value});busy=false;draw(q)}
  catch(e){busy=false;alert(e.message)}
 }
 $('#action').onclick=()=>control(quiz.phase==='live'?'reveal':'start')
@@ -65,7 +64,7 @@ $('#save').onclick=async()=>{
  catch(e){txt('#err',e.message)}
 }
 $('#stats').onclick=()=>{
- const rows=quiz.past.flatMap(p=>p.rows.map(r=>[p.no,r.seat,r.choice,p.answer,r.elapsed+'초',r.points]))
+ const rows=quiz.past.flatMap(p=>p.rows.map(r=>[p.no,r.seat,r.choice,p.answer,r.elapsed+'초',r.points,r.timing?[r.timing.capture,r.timing.ai,r.timing.check].join(' / ')+' · '+r.timing.attempts+'회':'–']))
  const correct=rows.filter(r=>r[2]===r[3]).length
  txt('#summary',quiz.past.length+'문제 · 제출 '+rows.length+'건 · 정답 '+correct+'건 · 제출 기준 정답률 '+(rows.length?Math.round(correct/rows.length*100):0)+'%')
  $('tbody').replaceChildren(...rows.map(row=>{const tr=el('tr','');for(const v of row)tr.append(el('td',v));return tr}))
@@ -75,4 +74,4 @@ $('#close').onclick=()=>$('#results').close()
 original=(await api('/sample')).text
 bank ||= original
 await refresh()
-setInterval(refresh,300)
+setInterval(refresh,70)

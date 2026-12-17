@@ -3,26 +3,55 @@ import assert from 'node:assert/strict'
 import {scanner,fingerprint,distance} from './engine.js'
 import {solve,submit} from './server.mjs'
 import {contest,sample,parse} from './quiz.mjs'
-test('timing, scoring, first answer, stale round and automatic reveal',()=>{
+test('연습 시간 상한, 빈 방, 시간 초과와 이전 답 차단',()=>{
  let clock=0
  const game=contest(()=>clock)
  assert.equal(parse(sample).length,20)
  assert.throws(()=>parse('bad'))
- const {round}=game.control({action:'start',seconds:60,text:sample})
+ const q=game.control({action:'start',seconds:60,text:sample})
+ assert.equal(q.duration,10)
+ clock=9999
+ assert.equal(game.state().no,1)
+ clock=10000
+ assert.equal(game.state().no,2)
+ assert.equal(game.answer({token:'LOCAL001',choice:1,round:q.round}).error,'time_over')
+})
+test('한 명만 접속했을 때 제출 즉시 전환, 마지막 문제에서 종료',()=>{
+ const game=contest()
+ game.presence(10)
+ let q=game.control({action:'start',seconds:10,text:sample.split('\n').slice(0,2).join('\n')})
+ const send=()=>game.answer({token:'LOCAL010',choice:1,round:q.round})
+ assert.equal(send().question_no,1)
+ assert.equal(send().error,'time_over')
+ q=game.state()
+ assert.equal(q.no,2)
+ assert.equal(send().correct,false)
+ assert.equal(game.state().phase,'done')
+})
+test('여러 명이면 모두 제출할 때까지 대기, 오답도 제출로 인정',()=>{
+ let clock=0
+ const game=contest(()=>clock)
+ game.presence(1);game.presence(2)
+ const {round}=game.control({action:'start',seconds:10,text:sample})
  const send=(choice,token='LOCAL001')=>game.answer({token,choice,round})
  assert.equal(send('1').error,'invalid_request')
  assert.equal(send(1).points,1000)
  assert.equal(send(2).error,'already_answered')
- clock=30000
- assert.equal(send(1,'LOCAL002').points,750)
- assert.equal(send(3,'LOCAL003').points,0)
+ clock=1000
+ assert.equal(game.state().no,1)
  assert.equal(game.state().answer,null)
- clock=60000
- assert.equal(send(1,'LOCAL004').error,'time_over')
- assert.equal(game.state().answer,1)
- clock=65000
+ assert.equal(send(3,'LOCAL002').points,0)
  assert.equal(game.state().no,2)
- assert.equal(send(1).error,'time_over')
+ assert.equal(game.state().past[0].rows.length,2)
+})
+test('접속이 끊긴 자리는 대기 명단에서 해제',()=>{
+ let clock=0
+ const game=contest(()=>clock)
+ game.presence(10);game.presence(2)
+ const {round}=game.control({action:'start',seconds:10,text:sample})
+ game.answer({token:'LOCAL010',choice:1,round})
+ clock=3600;game.presence(10)
+ assert.equal(game.state().no,2)
 })
 const a=[1,0],b=[0,1]
 const good={key:'1',number:1,choice:2,remaining:50}

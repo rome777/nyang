@@ -17,7 +17,9 @@ function target(){
 $('#target').onchange=target
 $('#target').options[2].text='공식 서버 · 그루 10'
 $('#target').options[0].text='내 PC 연습'
-$('#target').value='contest'
+const localPractice=location.hash==='#practice'
+$('#target').value=localPractice?'practice':'contest'
+if(localPractice)$('#seat').value='10'
 localStorage.removeItem('nyang.token')
 localStorage.removeItem('nyang.seat')
 target()
@@ -26,8 +28,8 @@ async function fixedSeat(){
  $('#token').value=data.token
  token=data.token
 }
-fixedSeat().catch(()=>state('그루 10 연결 확인'))
-let events,openedAt,readyAt,aiAt,deadline=Infinity
+if(!localPractice)fixedSeat().catch(()=>state('그루 10 연결 확인'))
+let attempts=0,events,openedAt,readyAt,aiAt,deadline=Infinity
 async function post(path,body,signal){
  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal})
  if(!r.ok&&path!=='/api/answer')throw Error('request')
@@ -45,6 +47,7 @@ function status(s,r){
  state(r.question_no+'번 · '+r.choice+'번 제출 · '+r.elapsed+'초'+(r.mode==='practice'?(r.correct?' · 정답':' · 오답')+' '+r.points+'점':''))
 }
 function stop(){
+ if(running&&mode==='practice')fetch('/signal?leave=1&seat='+seat,{keepalive:true}).catch(()=>{})
  events?.close();events=null;generation++
  running=false;session?.stop();session=null;clearTimeout(timer);clearTimeout(pollTimer);lock?.release()
  video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null
@@ -87,7 +90,8 @@ async function begin(){
   session=scanner({status,history,solve:async(capture,signal)=>{
     const image=capture()
     readyAt=performance.now()
-    const result=await post('/solve',{image},signal)
+    attempts++
+    const result=await post('/solve',{image,localSeat:mode==='practice'?seat:undefined},signal)
     aiAt=performance.now()
     if((mode==='practice'||(mode==='contest'&&result.number>0))&&result.number!==Number(no))return null
     if(performance.now()>=deadline-300)return null
@@ -96,7 +100,7 @@ async function begin(){
    send:choice=>{
     if(performance.now()>=deadline-250)return {ok:false,error:'time_over'}
     sessionStorage.setItem(slot,JSON.stringify(history))
-    if(mode==='practice')return post('/api/answer',{round,token:'LOCAL0'+String(seat).padStart(2,'0'),choice},AbortSignal.timeout(4000))
+    if(mode==='practice')return post('/api/answer',{round,timing:{attempts,capture:Math.round(readyAt-openedAt),ai:Math.round(aiAt-readyAt),check:Math.round(performance.now()-aiAt)},token:'LOCAL0'+String(seat).padStart(2,'0'),choice},AbortSignal.timeout(4000))
     return token?post('/answer',{mode,token,choice},AbortSignal.timeout(4000)):Promise.resolve({preview:true,choice})
    }})
   }
@@ -105,12 +109,12 @@ async function begin(){
    if(id!==generation)return
    const official=mode==='contest'
    if(official)$('#mode').textContent='그루 10 · '+(q.mode==='practice'?'연습':'대회')
-   deadline=official&&Number.isFinite(q.left)?performance.now()+q.left:Infinity
+   deadline=Number.isFinite(q.left)?performance.now()+q.left:Infinity
    const key=q.round+q.phase
    if(last===key)return
    session?.stop();session=null;last=key
    if(q.phase==='live'&&!q.seats.includes(official?10:seat)){
-    openedAt=performance.now()
+    attempts=0;openedAt=performance.now()
     state(q.no+'번 인식 중');prepare(q.round,q.no)
    }else state(({live:'이미 제출됨',idle:'문제 시작 대기',done:'종료',reveal:'정답 공개 · 다음 문제 대기'})[q.phase])
   }
@@ -119,13 +123,13 @@ async function begin(){
    clearTimeout(pollTimer)
    const v=++version
    try{
-    const r=await fetch(mode==='contest'?'/official-status':'/signal',{signal:AbortSignal.timeout(3500)})
+    const r=await fetch(mode==='contest'?'/official-status':'/signal?seat='+seat,{signal:AbortSignal.timeout(3500)})
     if(!r.ok)throw Error('offline')
     const q=await r.json()
     if(id!==generation||v!==version)return
     apply(q)
    }catch{if(id===generation&&v===version){session?.stop();session=null;last='';state('재연결 중')}}
-   if(id===generation&&v===version)pollTimer=setTimeout(sync,mode==='contest'?(events?.readyState===1?6000:850):140)
+   if(id===generation&&v===version)pollTimer=setTimeout(sync,mode==='contest'?(events?.readyState===1?6000:850):90)
   }
   deadline=Infinity
   if(mode==='contest'&&window.EventSource){

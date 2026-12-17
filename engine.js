@@ -28,14 +28,14 @@ export function scanner({solve,send,status,now=Date.now,history={}}) {
       if(active!==job||stopped)return
       if(!result || !Number.isInteger(result.choice)||result.choice<1||result.choice>4||
          !result.key||result.remaining<=Math.ceil((now()-job.start)/1000)){
-        retry=now()+650
+        retry=now()+160
         return report('다시 인식 중')
       }
       if(result.key===lastKey){locked=job.fp;return report('다음 문제 대기')}
       job.answer=result
       report('화면 확인 중')
     }catch{
-      if(active===job){retry=now()+1800;report('AI 연결 확인 중')}
+      if(active===job){retry=now()+550;report('AI 연결 확인 중')}
     }finally{if(active===job&&!job.answer)active=null}
   }
   async function frame(fp,photo){
