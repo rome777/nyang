@@ -1,3 +1,4 @@
+import {record,flush} from './report-sync.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
@@ -12,7 +13,7 @@ export async function submit({token,choice},request=fetch){
  return response.json()
 }
 export function makeServer(port=8791){
- const game=contest()
+ const game=contest(Date.now,port===8791?record:undefined)
  const busy=new Set()
  const visitors=new Map()
  return createServer(async(req,res)=>{
@@ -125,5 +126,6 @@ export function makeServer(port=8791){
  })
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
+ setInterval(flush,30000).unref()
  makeServer().listen(8791,'127.0.0.1',()=>console.log('냥이냥이 http://127.0.0.1:8791/host'))
 }

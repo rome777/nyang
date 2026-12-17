@@ -9,3 +9,5 @@ ios/
 *.apk
 *.jks
 credentials.json
+cloud/public/versions.json
+cloud/revision.mjs

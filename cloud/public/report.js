@@ -1,0 +1,55 @@
+import {summary,paired} from './stats.mjs'
+const $=s=>document.querySelector(s)
+const route=location.pathname.slice(1)||'local'
+const official=route==='official'
+for(const a of document.links)a.classList.toggle('on',a.pathname==='/'+route)
+const num=(x,unit='',d=2)=>Number.isFinite(x)?x.toFixed(d)+unit:'—'
+const signed=(x,u)=>x==null?'—':(x>0?'+':'')+num(x,u)
+const tile=(label,v,note='')=>'<div class="tile"><small>'+label+'</small><span>'+v+'</span><small>'+note+'</small></div>'
+const table=(heads,rows)=>'<div class="scroll"><table><thead><tr>'+heads.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(t=>'<td>'+t+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+const format=t=>new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
+const history=await fetch('/versions.json').then(r=>r.json())
+const bench=[
+ ['GPT-4.1 mini · PC',[1945,827,645,738,691],[1,1,0,1,1]],
+ ['GPT-4.1 · PC',[2570,634,794,781,589],[1,1,0,0,1]],
+ ['GPT-4.1 mini · Vercel',[2125,1334,964,1244,1291],[1,1,0,0,1]]]
+function versions(){
+ $('#body').innerHTML='<h1>버전별 변경 기록</h1><p>앱 빌드와 소스 커밋은 별도로 관리합니다. 시각은 한국 기준입니다.</p><section><h2>동일 예시 5문제 · 실제 AI 호출</h2>'+table(['모델 · 경로','정답','중앙값','문제별 시간 (ms)'],bench.map(([name,t,c])=>[name,c.reduce((a,b)=>a+b)+'/5',num(summary(t.map(ai=>({ai}))).ai,' ms',0),t.join(' · ')]))+
+ '<p>PC에서 만든 이미지로 측정한 풀이 요청 시간입니다. 촬영과 대회 제출은 포함하지 않습니다. 모델과 호출 경로, 지시문이 달라 차이의 원인을 한 가지로 단정할 수 없습니다. 세 조건 모두 3번 단위 계산에 실패했습니다.</p></section><section><h2>Android 배포</h2><article><b>1.0.1</b> · 세로 고정, 4:3 촬영, 사진 최대 1408×1056, 구간 시간 표시. 기존 기기 등록 유지.</article><article><b>1.0.0</b> · 가로 화면, 3:2 촬영, 그루 10 고정, 기기 보안 저장소와 클라우드 풀이 도입.</article></section><section><h2>소스 이력</h2>'+history.map(h=>'<article><b>'+h.name+'</b>　<code>'+h.id+'</code><p>'+h.change+'</p><small>'+h.test+'</small></article>').join('')+'</section>'
+}
+let all=[]
+function render(){
+ const rows=all.filter(r=>!official||!$('#mode').value||r.mode===$('#mode').value)
+ const s=summary(rows)
+ const vs=[...new Set(rows.map(r=>r.version))]
+ const latest=rows.slice(0,30).reverse()
+ $('#data').innerHTML='<div class="grid">'+tile('확인한 제출',s.n+'건','채점 '+s.graded+'건')+tile('정답률',num(s.accuracy,'%',1),'채점된 답만 집계')+tile('접수 시간 중앙값',num(s.elapsed,'초'),'문제 시작 → 접수')+tile('3초 이내 정답',rows.filter(x=>x.correct&&Number.isFinite(x.elapsed)&&x.elapsed<=3).length+'건','채점 '+s.graded+'건 중')+'</div>'+
+ (s.n?'<section><h2>최근 접수 시간</h2><div id="bars">'+latest.map(r=>'<i title="'+format(r.at)+' · '+r.elapsed+'초" style="height:'+Math.max(3,100*r.elapsed/Math.max(1,...latest.map(a=>a.elapsed)))+'%;background:'+(r.correct==null?'#82939e':r.correct?'#84efc1':'#ffaf93')+'"></i>').join('')+'</div><p>왼쪽부터 오래된 순 · 초록 정답 / 주황 오답 / 회색 채점 미확인</p></section>':'<section><h2>아직 확인된 제출이 없습니다</h2>첫 제출이 기록되면 이곳에 시간과 정답률이 표시됩니다.</section>')+
+ '<section><h2>버전별 성적</h2>'+table(['소스','건수','정답률','접수','촬영 준비','AI','제출 전 확인'],vs.map(v=>{const a=summary(rows.filter(r=>r.version===v));return [v,a.n,num(a.accuracy,'%',1),num(a.elapsed,'초'),...[a.capture,a.ai,a.check].map(v=>num(v,' ms',0))]}))+
+ '<p>시간은 중앙값입니다. 측정하지 못한 값은 — 로 표시합니다. '+(official?'공식 AI 시간은 Vercel에서 모델을 호출한 시간입니다.':'로컬 AI 시간은 마지막 요청 왕복, 촬영 준비에는 재시도 대기가 포함됩니다.')+'</p></section><section id="compare"></section>'+
+ '<section><h2>제출 기록</h2>'+table(['시각 (KST)','문제','결과','접수','점수','시도','AI','모델','소스'],rows.map(r=>[format(r.at),r.no,r.correct==null?'미확인':r.correct?'<b>정답</b>':'<span class="bad">오답</span>',num(r.elapsed,'초'),r.points??'—',r.attempts??'—',num(r.ai,' ms',0),r.model,r.version]))+'</section>'
+ const ids=vs.filter(v=>v!=='미확인')
+ const options=ids.map(v=>'<option>'+v+'</option>').join('')
+ $('#compare').innerHTML='<h2>같은 문제로 전후 비교</h2>'+(ids.length<2?'<p>같은 문제를 서로 다른 두 소스 버전에서 풀면 비교를 시작합니다. 버전 미확인 기록은 제외합니다.</p>':'<select id="from">'+options+'</select> → <select id="to">'+options+'</select><div id="delta"></div>')
+ if(ids.length>=2){
+  $('#from').selectedIndex=1
+  const compare=()=>{
+   const f=$('#from').value,t=$('#to').value,d=paired(rows,f,t)
+   $('#delta').innerHTML=f===t||!d.n?'<p>비교 가능한 공통 채점 문제가 없습니다.</p>':'<div class="grid">'+tile('공통 문제',d.n+'개')+tile('접수 시간 변화',signed(d.elapsed,'초'))+tile('정답률 변화',signed(d.accuracy,'%p'))+tile('AI 변화',signed(d.ai,' ms'))+'</div><p>촬영 준비 '+signed(d.capture,' ms')+' · 제출 전 확인 '+signed(d.check,' ms')+'</p><p>각 문제별 시간 중앙값 차이의 중앙값과 정답률 차이의 평균입니다. 음수 시간은 단축, 양수 정답률은 개선입니다.</p>'+[f,t].map(v=>'<p>'+v+' · '+(history.find(h=>h.id.startsWith(v))?.change||'변경 설명 미등록')+'</p>').join('')
+  }
+  $('#from').onchange=$('#to').onchange=compare;compare()
+ }
+}
+if(route==='versions')versions()
+else{
+ $('#body').innerHTML='<h1>'+(official?'공식 서버':'로컬 연습')+' 리포트</h1><p>'+(official?'공식 서버에서 확인한 그루 10 기록입니다. 공개 시점에 수집하지 못한 결과는 누락될 수 있습니다. 소스는 AI 서버 버전이며 앱 버전은 미수집입니다.':'PC 출제실에 제출된 그루 10의 기록입니다. 소스는 로컬 서버 버전입니다.')+'</p><div class="line"><small id="updated"></small>'+(official?'<select id="mode"><option value="">전체</option><option value="practice">공식 연습</option><option value="contest">실전</option></select>':'')+'</div><div id="data"></div>'
+ async function load(){
+  try{const r=await fetch('/api/report?source='+(official?'official':'local'));if(!r.ok)throw Error()
+   const next=await r.json()
+   if(!$('#data').innerHTML||JSON.stringify(all)!==JSON.stringify(next)){all=next;render()}
+   $('#updated').textContent=format(Date.now())+' 조회 · 30초마다 갱신'
+  }catch{$('#updated').textContent='기록을 불러오지 못했습니다. 다시 연결하는 중입니다.'}
+ }
+ if(official)$('#mode').onchange=render
+ load();setInterval(load,30000)
+}

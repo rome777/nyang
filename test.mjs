@@ -154,3 +154,15 @@ test('AI 요청은 번호와 정답만 생성하고 판독 불가를 구분한�
  assert.equal(answer.choice,0)
 })
 
+import {paired,summary} from './cloud/public/stats.mjs'
+test('동일 출처와 모드, 공통 문제만 비교하고 미채점은 제외',()=>{
+ const first={source:'local',mode:'local',question:'a',version:'A',elapsed:5,correct:false,ai:3000}
+ const rows=[first,{...first,version:'B',elapsed:2,correct:true,ai:1200},{...first,version:'B',elapsed:9,correct:null},{...first,question:'b',elapsed:8}]
+ assert.equal(summary(rows).graded,3)
+ const r=paired(rows,'A','B')
+ assert.equal(r.n,1)
+ assert.equal(r.elapsed,-3)
+ assert.equal(r.accuracy,100)
+ assert.equal(r.ai,-1800)
+ assert.equal(r.capture,null)
+})

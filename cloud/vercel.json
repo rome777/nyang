@@ -1,1 +1,1 @@
-{"regions":["icn1"],"functions":{"api/*.mjs":{"maxDuration":12}}}
+{"regions":["icn1"],"functions":{"api/*.mjs":{"maxDuration":90}},"rewrites":[{"source":"/local","destination":"/index.html"},{"source":"/official","destination":"/index.html"},{"source":"/versions","destination":"/index.html"}]}

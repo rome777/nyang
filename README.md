@@ -21,3 +21,10 @@
 
 속도 측정은 두 가지로 나뉜다. `node speed.test.mjs`는 로컬 10문제와 200ms 모의 AI를 사용한다. `.\benchmark.ps1 -Run`은 직접 만든 이미지 5장에 실제 OpenAI API 요금이 발생한다. 두 측정은 공식 서버에 제출하지 않는다.
 
+## 공개 통계와 버전 관리
+
+[로컬](https://nyang-speed-10.vercel.app/local), [공식](https://nyang-speed-10.vercel.app/official), [소스 이력](https://nyang-speed-10.vercel.app/versions)에서 확인한다. 로컬 서버는 실행 후 첫 기록 때의 Git HEAD를 사용한다. 배포 후 서버를 재시작한다. 공식 서버는 Vercel 풀이 함수의 배포 커밋 기준이다. 앱 자체 버전은 별도 이력으로 표시한다.
+
+배포 전 변경 사항을 커밋하고 nyang 폴더에서 `node versions.mjs`를 실행한다. 이 명령은 커밋 제목을 공개 이력으로 내보내므로 개인 정보나 키를 제목에 쓰지 않는다. 이후 cloud 폴더에서 `vercel deploy --prod --yes`를 실행한다. Vercel Blob은 비공개로 연결한다. 제출 사진, 토큰, 문제 문장 및 보기 내용은 통계에 저장하지 않는다. 그루 10의 점수와 시간은 공개된다.
+
+동일 문제와 보기 순서, 같은 서버·모드의 채점 기록을 비교한다. 기기, 조명, 네트워크가 다르면 소스 변경의 효과라고 단정할 수 없다. 실전은 공개 시점에 상태를 확인할 수 없으면 미채점 또는 누락될 수 있다.

@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 export const sample=`실제 휴대폰에서 Expo 프로젝트를 바로 실행하는 앱은?|Expo Go|GitHub|Postman|Docker|1
 앱에서 외부 AI 서비스의 비밀 키를 보관할 위치는?|앱 화면|공개 저장소|백엔드 환경 변수|앱 번들|3
 JSON 본문으로 답안을 전송할 때 사용하는 HTTP 메서드는?|GET|POST|HEAD|OPTIONS|2
@@ -28,7 +28,7 @@ export function parse(text){
   return {title:fields[0],options:fields.slice(1,5),answer:Number(fields[5])}
  })
 }
-export function contest(now=Date.now){
+export function contest(now=Date.now,onRecord=()=>{}){
  let bank=parse(sample),index=0,phase='idle',duration=10,deadline=0,round='',rows=[],past=[]
  const present=new Map()
  const validSeat=seat=>Number.isInteger(seat)&&seat>=1&&seat<=20
@@ -93,6 +93,10 @@ export function contest(now=Date.now){
    row.timing={capture,ai,check,attempts}
   }
   const result={ok:true,mode:'practice',question_no:index+1,...row}
+  if(seat===10){
+   const {title,options}=bank[index]
+   onRecord({source:'local',mode:'local',id:round,question:createHash('sha256').update(JSON.stringify([title,options])).digest('hex'),no:index+1,at:now(),elapsed,correct,points,timing:row.timing})
+  }
   rows.push(row)
   sync()
   return result

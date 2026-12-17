@@ -1,0 +1,17 @@
+import {execFileSync} from 'node:child_process'
+import {writeFileSync} from 'node:fs'
+const entries=execFileSync('git',['log','--format=%H%x09%s'],{encoding:'utf8'}).trim().split('\n')
+const notes={
+ '1e3d9a0':['그루 10 고정, 사진 자동 인식, 4:3 촬영, 인증 API와 로컬 출제실 도입.','앱 설치와 클라우드 연결을 확인했습니다.'],
+ 'a6a7826':['투명 배경 고양이 PNG를 추가했습니다.','이미지 변경만 있어 성능 비교에서는 제외합니다.'],
+ '0e98586':['60초 연습을 최대 10초로 단축하고 전원 제출 시 대기를 제거했습니다. 판독 실패 대기를 650ms에서 160ms로 줄였습니다.','테스트 15개와 모의 2문제 연속 제출 통과. 진행 속도와 AI 응답 시간은 다른 지표입니다.'],
+ '32d3d7c':['접속 중과 인식 중을 분리했습니다. 참여자만 전원 제출 조건에 포함합니다.','그루 10의 접속 표시를 실기기에서 확인했습니다.']
+}
+const history=entries.map(line=>{
+ const [sha,title]=line.split('\t'),id=sha.slice(0,10)
+ const [change,test]=notes[id.slice(0,7)]||[title,'비교 가능한 실측은 서버별 리포트에서 확인하세요.']
+ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ return {id,name:escape(title),change:escape(change),test:escape(test)}
+})
+writeFileSync('cloud/public/versions.json',JSON.stringify(history))
+writeFileSync('cloud/revision.mjs',"export const revision='"+history[0].id+"'\n")
