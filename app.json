@@ -26,7 +26,7 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "versionCode": 3
+      "versionCode": 4
     },
     "extra": {
       "eas": {
@@ -35,6 +35,6 @@
     },
     "owner": "somsaps",
     "icon": "./icon.png",
-    "version": "1.0.2"
+    "version": "1.0.3"
   }
 }

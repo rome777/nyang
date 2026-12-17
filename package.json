@@ -1,9 +1,11 @@
 {
   "name": "nyang",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "main": "expo/AppEntry",
+  "expo": {"autolinking":{"android":{"buildFromSource":["expo-camera"]}}},
   "scripts": {
+    "postinstall": "node patch-camera.mjs",
     "eas-build-post-install": "node patch-camera.mjs",
     "start": "expo start",
     "server": "node server.mjs",

@@ -1,8 +1,15 @@
 import {readFileSync,writeFileSync} from 'node:fs'
+const configPath='node_modules/expo-camera/expo-module.config.json'
+const config=JSON.parse(readFileSync(configPath,'utf8'))
+delete config.android.publication
+writeFileSync(configPath,JSON.stringify(config))
 function patch(file,anchor,addition){
  const path='node_modules/expo-camera/android/src/main/java/expo/modules/camera/'+file+'.kt'
- const src=readFileSync(path,'utf8')
- if(src.includes('nyangFrame'))return
+ const src=readFileSync(path,'utf8').replaceAll('\r','')
+ if(src.includes('nyangFrame')){
+  if(!src.includes(addition))throw Error('카메라 소스 초기화 필요')
+  return
+ }
  if(!src.includes(anchor))throw Error(file+' API 변경')
  writeFileSync(path,src.replace(anchor,addition+'\n'+anchor))
 }
@@ -38,7 +45,7 @@ patch('ExpoCameraView','  fun takePicture(options:',`
           try {
             val a = nyangFocus(first)
             val b = nyangFocus(second)
-            require(maxOf(a,b) > 100000.0)
+            require(maxOf(a,b) > 0.0)
             val best = if (a > b) first else second
             val bytes = java.io.ByteArrayOutputStream()
             check(best.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bytes))
