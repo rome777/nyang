@@ -33,11 +33,11 @@ async function api(path,data,ms=4000){
   return await r.json()
  }finally{clearTimeout(timer)}
 }
-async function capture(cam,old=false){
+async function capture(cam,old=false,legacy=false){
  if(!old){
   try{
-   const image=await cam._cameraRef.current.nyangFrame()
-   if(image?.startsWith('/9j/'))return {image,method:'preview'}
+   const image=await cam._cameraRef.current.nyangFrame(legacy)
+   if(image?.startsWith('/9j/'))return {image,method:legacy?'legacy':'preview'}
   }catch{}
  }
  return {image:await original(cam),method:old?'original':'fallback'}
@@ -68,7 +68,7 @@ function Live({user,exit,bench}){
   let stopped=false
   const show=t=>{if(!stopped)setMessage(t)}
   async function loop(){
-   let key='',attempts=0,locked=false
+   let key='',attempts=0,locked=false,revealAt=0
    while(!stopped){
     try{
      const q=await api('/official-status')
@@ -76,18 +76,23 @@ function Live({user,exit,bench}){
      setMode('공식 서버 · '+(q.mode==='practice'?'연습':'대회'))
      if(q.phase!=='live'){
       show(({idle:'문제 시작 대기',reveal:'정답 공개 · 다음 문제 대기',done:'종료'})[q.phase]||'대기')
-      await wait(320);continue
+      if(q.phase==='reveal'){
+       if(!revealAt)revealAt=Date.now()
+       await wait(Date.now()-revealAt<4500?160:320)
+      }else{revealAt=0;await wait(320)}
+      continue
      }
+     revealAt=0
      if(q.round!==key){
       key=q.round;attempts=0;locked=q.submitted?.includes(user.seat);setTiming('')
       if(locked)show(q.no+'번 · 이미 제출됨')
      }
-     if(locked){await wait(800);continue}
+     if(locked){await wait(q.left<1000?200:800);continue}
      if(attempts>=4){show('인식 실패 · 새 문제 대기');await wait(1100);continue}
      attempts++
      const started=Date.now()
      show(q.no+'번 · 자동 촬영')
-     const {image,method}=await capture(cam.current,attempts>1)
+     const {image,method}=await capture(cam.current,attempts>2)
      const captured=Date.now()
      if(stopped)return
      show(q.no+'번 · AI 풀이 중')
@@ -95,7 +100,7 @@ function Live({user,exit,bench}){
      const solved=Date.now()
      if(stopped)return
      if(![1,2,3,4].includes(answer.choice)||(answer.number>0&&answer.number!==q.no)){
-      show('문제와 보기 4개를 맞춰 주세요');await wait(120);continue
+      show('문제와 보기 4개를 맞춰 주세요');await wait(60);continue
      }
      const current=Date.now()-started+1800<q.left?q:await api('/official-status')
      if(stopped)return
@@ -127,9 +132,9 @@ function Live({user,exit,bench}){
      if(stopped)return
      if(q.done){show('비교 완료');return}
      if(!q.id){show('PC 문제 화면을 맞춰 주세요');await wait(250);continue}
-     show(q.old?'기존 촬영':'새 촬영')
+     show(q.old?'1.0.3 촬영':'1.0.4 촬영')
      const t=Date.now()
-     const {image,method}=await capture(cam.current,q.old)
+     const {image,method}=await capture(cam.current,false,q.old)
      const ms=Date.now()-t
      if(stopped)return
      setTiming(method+' · '+ms+'ms')

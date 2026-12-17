@@ -6,16 +6,20 @@ writeFileSync(configPath,JSON.stringify(config))
 function patch(file,anchor,addition){
  const path='node_modules/expo-camera/android/src/main/java/expo/modules/camera/'+file+'.kt'
  const src=readFileSync(path,'utf8').replaceAll('\r','')
+ if(src.includes(addition))return
  if(src.includes('nyangFrame')){
-  if(!src.includes(addition))throw Error('카메라 소스 초기화 필요')
+  const from=src.indexOf(file==='CameraViewModule'?'      AsyncFunction("nyangFrame")':'  private fun nyangFocus(')
+  const to=src.indexOf(anchor,from)
+  if(from<0||to<0)throw Error('카메라 소스 초기화 필요')
+  writeFileSync(path,src.slice(0,from)+addition+'\n'+src.slice(to))
   return
  }
  if(!src.includes(anchor))throw Error(file+' API 변경')
  writeFileSync(path,src.replace(anchor,addition+'\n'+anchor))
 }
 patch('CameraViewModule','      AsyncFunction("takePicture")',`
-      AsyncFunction("nyangFrame") { view: ExpoCameraView, promise: Promise ->
-        view.nyangFrame(promise)
+      AsyncFunction("nyangFrame") { view: ExpoCameraView, legacy: Boolean, promise: Promise ->
+        view.nyangFrame(legacy, promise)
       }
 `)
 patch('ExpoCameraView','  fun takePicture(options:',`
@@ -34,19 +38,22 @@ patch('ExpoCameraView','  fun takePicture(options:',`
     return score
   }
 
-  fun nyangFrame(promise: Promise) {
+  fun nyangFrame(legacy: Boolean, promise: Promise) {
     scope.launch {
       try {
+        val tick = android.os.SystemClock.elapsedRealtime()
         val first = checkNotNull(previewView.bitmap)
         require(first.width >= 720 && kotlin.math.abs(first.width * 3 - first.height * 4) <= 12)
-        kotlinx.coroutines.delay(36L)
+        val startScore = if (legacy) null else kotlinx.coroutines.withContext(Dispatchers.Default) { nyangFocus(first) }
+        val spent = android.os.SystemClock.elapsedRealtime() - tick
+        kotlinx.coroutines.delay(if (legacy) 36L else maxOf(0L,36L-spent))
         val second = checkNotNull(previewView.bitmap)
         val encoded = kotlinx.coroutines.withContext(Dispatchers.Default) {
           try {
-            val a = nyangFocus(first)
+            val a = startScore ?: nyangFocus(first)
             val b = nyangFocus(second)
             require(maxOf(a,b) > 0.0)
-            val best = if (a > b) first else second
+            val best = if (a > b && (legacy || a < b * 1.8)) first else second
             val bytes = java.io.ByteArrayOutputStream()
             check(best.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bytes))
             android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
