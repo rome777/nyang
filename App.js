@@ -96,9 +96,11 @@ function Live({user,exit,bench}){
      const captured=Date.now()
      if(stopped)return
      show(q.no+'번 · AI 풀이 중')
-     const answer=await api('/solve',{image},9500)
+     const answer=await api('/solve',{image,captureMs:captured-started},9500)
      const solved=Date.now()
      if(stopped)return
+     const breakdown='전체 '+(solved-started)+'ms · 촬영 '+(captured-started)+'ms · AI '+(solved-captured)+'ms'
+     setTiming(breakdown)
      if(![1,2,3,4].includes(answer.choice)||(answer.number>0&&answer.number!==q.no)){
       show('문제와 보기 4개를 맞춰 주세요');await wait(60);continue
      }
@@ -114,7 +116,7 @@ function Live({user,exit,bench}){
       if(!r.ok)show(r.message||r.error||'접수 확인 필요')
       else{
        Vibration.vibrate(90)
-       setTiming((method==='preview'?'즉시 ':'사진 ')+(captured-started)+'ms · AI '+(solved-captured)+'ms · 제출 '+(Date.now()-solved)+'ms')
+       setTiming(breakdown+'\n제출 '+(Date.now()-solved)+'ms · '+(method==='preview'?'빠른 촬영':'일반 촬영'))
        show(r.question_no+'번 문제 · '+r.choice+'번 제출 · '+r.elapsed+'초'+(r.correct===undefined?'':r.correct?' · 정답 '+r.points+'점':' · 오답'))
       }
      }catch{show('접수 미확인 · 프로젝터 확인')}
