@@ -15,7 +15,7 @@ export default async function handler(req,res){
  const start=Date.now()
  try{
   const result=await solve(image)
-  if(result.choice)waitUntil(observe(Date.now()-start,revision).catch(()=>{}))
+  if(result.choice)waitUntil(observe(Date.now()-start,revision,req.body?.captureMs).catch(()=>{}))
   return res.json(result)
  }
  catch{return res.status(502).json({error:'solve_failed'})}

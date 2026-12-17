@@ -2,9 +2,12 @@ import {chromium} from 'playwright-core'
 import {compareModels} from './models.mjs'
 import {parse,sample} from './quiz.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
+const compareDetail=process.argv.includes('--detail')
+const luna=process.argv.includes('--luna')
+const output=luna?'.expo/luna.json':compareDetail?'.expo/detail.json':'.expo/models.json'
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const page=await browser.newPage()
-const rows=process.argv.includes('--resume')?JSON.parse(readFileSync('.expo/models.json')):[]
+const rows=process.argv.includes('--resume')?JSON.parse(readFileSync(output)):[]
 try{
 for(const [i,q] of parse(sample).entries()){
  if(i<rows.length)continue
@@ -21,7 +24,7 @@ for(const [i,q] of parse(sample).entries()){
  q.options.forEach((x,i)=>g.fillText('①②③④'[i]+'   '+x,45,300+i*130))
  return c.toDataURL('image/jpeg',.83).split(',')[1]
  },{n,q})
- const row={n,models:await compareModels(image,n,q.answer)}
- rows.push(row);console.log(n,Object.values(row.models).map(x=>x.ms),Object.values(row.models).map(x=>+x.correct));writeFileSync('.expo/models.json',JSON.stringify(rows))
+ const row={n,models:await compareModels(image,n,q.answer,luna?['gpt-4.1-mini','gpt-6-luna','gpt-5.6-luna']:compareDetail?['gpt-4.1-mini','gpt-4.1-mini low']:undefined)}
+ rows.push(row);console.log(n,Object.values(row.models).map(x=>x.ms),Object.values(row.models).map(x=>+x.correct));writeFileSync(output,JSON.stringify(rows))
 }
 }finally{await browser.close()}

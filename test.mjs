@@ -186,3 +186,8 @@ test('형식이 깨진 응답은 제출하지 않는다',async()=>{
  const a=await solve('jpeg',async()=>({ok:true,json:()=>({output:[{content:[{type:'output_text',text:'12:5'}]}]})}))
  assert.equal(a.choice,0)
 })
+test('전체 시간은 같은 제출의 촬영과 AI를 합친 뒤 중앙값을 구한다',()=>{
+ const r=summary([{capture:100,ai:900},{capture:500,ai:500},{capture:90,ai:50},{ai:100}])
+ assert.equal(r.total,1000)
+ assert.equal(summary([{capture:null,ai:30}]).total,null)
+})

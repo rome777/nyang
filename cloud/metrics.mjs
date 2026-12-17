@@ -29,7 +29,7 @@ export async function records(source){
  }while(cursor)
  return [...found.values()].sort((a,b)=>b.at-a.at)
 }
-export async function observe(ai,version){
+export async function observe(ai,version,capture){
  const read=async()=>{const r=await fetch('https://ai-cheating-contest-999432383179.asia-northeast3.run.app/api/state',{signal:AbortSignal.timeout(3500)});if(!r.ok)throw Error('state');return r.json()}
  const initial=await read()
  if(!initial.question_no||initial.phase!=='open')return
@@ -42,7 +42,7 @@ export async function observe(ai,version){
   if(s.mode!==initial.mode||s.question_no!==initial.question_no||hash([s.text,s.choices])!==question)return
   const row=s.slots?.find(x=>Number(x.slot)===10)
   if(!row||!Number(row.choice))continue
-  await save({id,question,at:started,no:s.question_no,mode:s.mode,source:'official',elapsed:row.elapsed,points:row.points,correct:row.correct,version,model:process.env.NYANG_MODEL||'gpt-4.1-mini',timing:{ai}})
+  await save({id,question,at:started,no:s.question_no,mode:s.mode,source:'official',elapsed:row.elapsed,points:row.points,correct:row.correct,version,model:process.env.NYANG_MODEL||'gpt-4.1-mini',timing:{ai,capture}})
   if(typeof row.correct==='boolean')return
  }
 }

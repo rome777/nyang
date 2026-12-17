@@ -2,9 +2,10 @@ export const median=xs=>{
  const a=xs.filter(Number.isFinite).sort((x,y)=>x-y)
  return a.length?(a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2:null
 }
+export const totalMs=(capture,ai)=>Number.isFinite(capture)&&Number.isFinite(ai)?capture+ai:null
 export function summary(rows){
  const scored=rows.filter(x=>typeof x.correct==='boolean')
- return {n:rows.length,graded:scored.length,accuracy:scored.length?100*scored.filter(x=>x.correct).length/scored.length:null,
+ return {n:rows.length,total:median(rows.map(x=>totalMs(x.capture,x.ai))),graded:scored.length,accuracy:scored.length?100*scored.filter(x=>x.correct).length/scored.length:null,
  ...Object.fromEntries(['elapsed','capture','ai','check','attempts','points'].map(k=>[k,median(rows.map(x=>x[k]))]))}
 }
 export function paired(rows,from,to){
@@ -21,5 +22,5 @@ export function paired(rows,from,to){
   if(!diff.length)return null
   return k==='accuracy'?diff.reduce((a,b)=>a+b,0)/diff.length:median(diff)
  }
- return {n:pairs.length,elapsed:delta('elapsed'),accuracy:delta('accuracy'),capture:delta('capture'),ai:delta('ai'),check:delta('check')}
+ return {n:pairs.length,elapsed:delta('elapsed'),accuracy:delta('accuracy'),capture:delta('capture'),ai:delta('ai'),total:delta('total'),check:delta('check')}
 }
