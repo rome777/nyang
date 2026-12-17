@@ -113,7 +113,7 @@ test('blank frame and changing clock',()=>{
  assert.equal(distance(x,fp()),0)
 })
 test('mock AI and contest payload, no real HTTP',async()=>{
- const result=await solve('jpeg',async()=>({ok:true,json:()=>({output:[{content:[{type:'output_text',text:JSON.stringify(good)}]}]})}))
+ const result=await solve('jpeg',async()=>({ok:true,json:()=>({output:[{content:[{type:'output_text',text:'1:2'}]}]})}))
  const token='TEST0000'
  await submit({token,choice:result.choice},async(url,opt)=>{
  assert.deepEqual(JSON.parse(opt.body),{token,choice:2})
@@ -148,8 +148,8 @@ test('그루 10 외의 자리 및 잘못된 입력 차단',async()=>{
 test('AI 요청은 번호와 정답만 생성하고 판독 불가를 구분한다',async()=>{
  const answer=await solve('mock',async(_,opts)=>{
   const request=JSON.parse(opts.body)
-  assert.deepEqual(request.text.format.schema.required,['number','choice'])
-  return {ok:true,json:()=>({output:[{content:[{type:'output_text',text:'{"number":3,"choice":0}'}]}]})}
+  assert.equal(request.max_output_tokens,16)
+  return {ok:true,json:()=>({output:[{content:[{type:'output_text',text:'0:0'}]}]})}
  })
  assert.equal(answer.choice,0)
 })
@@ -165,4 +165,24 @@ test('동일 출처와 모드, 공통 문제만 비교하고 미채점은 제외
  assert.equal(r.accuracy,100)
  assert.equal(r.ai,-1800)
  assert.equal(r.capture,null)
+})
+import {focusScore} from './engine.js'
+test('흐린 경계보다 선명한 글자 경계를 우선한다',()=>{
+ const score=row=>focusScore({width:7,height:5,data:Array(5).fill(row.flatMap(x=>[x,x,x,255])).flat()})
+ assert.ok(score([0,0,0,255,255,255,255])>score([0,0,64,128,192,255,255]))
+})
+test('시간 초과 시 같은 사진을 한 번만 재요청한다',async()=>{
+ let calls=0
+ const a=await solve('jpeg',async()=>{
+  if(++calls===1)throw new DOMException('timeout','TimeoutError')
+  return {ok:true,json:()=>({output:[{content:[{type:'output_text',text:'12:3'}]}]})}
+ })
+ assert.equal(calls,2)
+ assert.equal(a.number,12)
+ assert.equal(a.choice,3)
+ assert.equal(a.retried,true)
+})
+test('형식이 깨진 응답은 제출하지 않는다',async()=>{
+ const a=await solve('jpeg',async()=>({ok:true,json:()=>({output:[{content:[{type:'output_text',text:'12:5'}]}]})}))
+ assert.equal(a.choice,0)
 })

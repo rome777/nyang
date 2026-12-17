@@ -1,10 +1,11 @@
-import {fingerprint,scanner} from './engine.js'
+import {fingerprint,scanner,focusScore,distance} from './engine.js'
 const $=q=>document.querySelector(q)
 const video=$('video'),guide=$('#guide'),dialog=$('dialog')
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
 canvas.width=288;canvas.height=216
 const shot=document.createElement('canvas')
 const state=t=>$('#state').textContent=t
+let videoTick,previousShot
 let running=false,session,lock,timer,token='',generation=0
 let mode='practice',seat=1,pollTimer
 for(let i=1;i<=20;i++)$('#seat').add(new Option('자리 '+i,i))
@@ -67,26 +68,42 @@ function status(s,r){
 function stop(){
  if(running&&mode==='practice')fetch('/signal?leave=1&seat='+seat,{keepalive:true}).catch(()=>{})
  events?.close();events=null;generation++
- running=false;session?.stop();session=null;clearTimeout(timer);clearTimeout(pollTimer);lock?.release()
+ video.cancelVideoFrameCallback?.(videoTick);previousShot=null;running=false;session?.stop();session=null;clearTimeout(timer);clearTimeout(pollTimer);lock?.release()
  video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null
  $('#pause').textContent='재개'
  state('일시정지')
 }
 function tick(id){
  if(!running||generation!==id)return
- timer=setTimeout(()=>tick(id),45)
+ if(video.requestVideoFrameCallback)videoTick=video.requestVideoFrameCallback(()=>tick(id))
+ else timer=setTimeout(()=>tick(id),35)
  if(!session||video.readyState<2||!video.videoWidth)return
  const v=video.getBoundingClientRect(),g=guide.getBoundingClientRect()
  const scale=Math.max(v.width/video.videoWidth,v.height/video.videoHeight)
  const w=g.width/scale,h=g.height/scale
  const src=[video,(video.videoWidth-w)/2,(video.videoHeight-h)/2,w,h]
  ctx.drawImage(...src,0,0,288,192)
- const fp=fingerprint(ctx.getImageData(0,0,288,192))
+ const pixels=ctx.getImageData(0,0,288,192)
+ const fp=fingerprint(pixels)
+ const score=fp?focusScore(pixels):0
+ const draw=()=>{
+  const width=Math.min(1408,Math.floor(w/4)*4)
+  if(shot.width!==width){shot.width=width;shot.height=width*3/4}
+  shot.getContext('2d').drawImage(...src,0,0,width,width*3/4)
+ }
+ const last=previousShot
+ previousShot=null
+ let used=false
  session.frame(fp,()=>{
-  shot.width=Math.min(1408,Math.floor(w/4)*4);shot.height=shot.width*3/4
-  shot.getContext('2d').drawImage(...src,0,0,shot.width,shot.height)
+  used=true
+  if(!(last?.session===session&&last.score>score&&distance(last.fp,fp)<.10&&performance.now()-last.at<90))draw()
   return shot.toDataURL('image/jpeg',.84).split(',')[1]
  })
+ if(!used&&fp&&session.waiting()){
+  draw()
+  previousShot={session,score,fp,at:performance.now()}
+ }
+
 }
 async function begin(){
  stop()

@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process'
 import {chromium} from 'playwright-core'
 import {makeServer} from './server.mjs'
 import assert from 'node:assert/strict'
@@ -5,6 +6,7 @@ const port=18892,base='http://127.0.0.1:'+port
 const local=makeServer(port).listen(port,'127.0.0.1')
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
+ for(const version of ["ac7d971","current"]){
  const page=await browser.newPage({viewport:{width:900,height:480}})
  await page.addInitScript(()=>{
    window.EventSource=class {
@@ -27,6 +29,7 @@ try{
  await page.route('**/*',async route=>{
    const path=new URL(route.request().url()).pathname
    const json=v=>route.fulfill({json:v})
+   if(version!=='current'&&['/client.js','/engine.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:execFileSync('git',['show',version+':'+path.slice(1)])})
    if(path==='/health')return json({ready:true})
    if(path==='/seat')return json({token:'TEST0010'})
    if(path==='/official-status')return json({phase:'idle',mode:'practice',round:'0',seats:[]})
@@ -54,7 +57,9 @@ try{
  }
  assert.equal(times.length,10)
  console.log('capture,confirmation,total ms',times)
- console.log('median',times[0].map((_,i)=>times.map(t=>t[i]).sort((a,b)=>a-b).slice(4,6).reduce((a,b)=>(a+b)/2)))
+ console.log(version,'median',times[0].map((_,i)=>times.map(t=>t[i]).sort((a,b)=>a-b).slice(4,6).reduce((a,b)=>(a+b)/2)))
+ await page.close()
+ }
 }finally{await browser.close();local.close()}
 
 

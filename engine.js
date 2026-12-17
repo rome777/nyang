@@ -68,5 +68,18 @@ export function scanner({solve,send,status,now=Date.now,history={}}) {
       void run(active,photo)
     }
   }
-  return {frame,stop(){stopped=true;active?.controller.abort();active=null}}
+  return {frame,waiting:()=>!active&&!stopped,stop(){stopped=true;active?.controller.abort();active=null}}
+}
+
+export function focusScore({width,height,data}){
+ let energy=0
+ const stride=width*4
+ for(let y=Math.max(1,Math.floor(height*.14));y<height-1;y++){
+  for(let x=1;x<width-1;x++){
+   const i=y*stride+x*4+1
+   const lap=4*data[i]-data[i-4]-data[i+4]-data[i-stride]-data[i+stride]
+   energy+=lap*lap
+  }
+ }
+ return energy/(width*height)
 }
