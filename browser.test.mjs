@@ -45,7 +45,7 @@ try{
  await app.click('#start')
  await host.waitForSelector('#seats .present')
  assert.match(await host.innerText('#seats .present'),/그루10.*인식 중/s)
- assert.equal(await host.inputValue('#seconds'),'10')
+ assert.equal(await host.inputValue('#seconds'),'15')
  await host.click('#action')
  await host.waitForFunction(()=>document.querySelector('#label').textContent.includes('종료'),null,{timeout:8000})
  await host.click('#stats')

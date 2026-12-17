@@ -12,6 +12,10 @@ const local='http://127.0.0.1:8791'
 let access=''
 let remote=false
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+// 공식 서버 상태(조회 응답과 스트림 이벤트 공통)를 앱 형식으로 바꾼다
+const toState=q=>q&&q.mode&&q.question_no!=null?{mode:q.mode,no:q.question_no,left:q.remaining_ms,round:q.mode+'-'+q.question_no,
+ phase:({open:'live',lobby:'idle',revealed:'reveal',finished:'done'})[q.phase]||'idle',
+ submitted:(q.slots||[]).filter(s=>Number(s.choice)>0).map(s=>Number(s.slot))}:null
 
 async function api(path,data,ms=4000){
  const controller=new AbortController()
@@ -22,12 +26,7 @@ async function api(path,data,ms=4000){
   const headers=official?{'Cache-Control':'no-cache'}:remote?{Authorization:'Bearer '+access}:{'X-Nyang-App':'expo'}
   const payload=path==='/answer'?{token:data.token,choice:data.choice}:data
   const r=await fetch(url,{signal:controller.signal,headers:{...headers,...(data?{'Content-Type':'application/json'}:{})},...(data?{method:'POST',body:JSON.stringify(payload)}:{})})
-  if(path==='/official-status'&&r.ok){
-   const q=await r.json()
-   return {mode:q.mode,no:q.question_no,left:q.remaining_ms,round:q.mode+'-'+q.question_no,
-    phase:({open:'live',lobby:'idle',revealed:'reveal',finished:'done'})[q.phase]||'idle',
-    submitted:(q.slots||[]).filter(s=>Number(s.choice)>0).map(s=>Number(s.slot))}
-  }
+  if(path==='/official-status'&&r.ok)return toState(await r.json())
   if(path==='/answer')return await r.json()
   if(!r.ok)throw Error(path)
   return await r.json()
@@ -49,7 +48,7 @@ async function original(cam){
   const unit=Math.floor(Math.min(photo.width/4,photo.height/3))
   const w=unit*4,h=unit*3
   const crop={width:w,height:h,originX:Math.floor((photo.width-w)/2),originY:Math.floor((photo.height-h)/2)}
-  out=await manipulateAsync(photo.uri,[{crop},{resize:{width:Math.min(w,1408),height:Math.min(h,1056)}}],{compress:.83,format:SaveFormat.JPEG,base64:true})
+  out=await manipulateAsync(photo.uri,[{crop},{resize:{width:Math.min(w,768),height:Math.min(h,576)}}],{compress:.82,format:SaveFormat.JPEG,base64:true})
   return out.base64
  }finally{
   for(const uri of new Set([photo.uri,out?.uri]))if(uri){try{new File(uri).delete()}catch{}}
@@ -65,66 +64,101 @@ function Live({user,exit,bench}){
  const [ready,setReady]=useState(false),[message,setMessage]=useState('카메라 준비 중'),[mode,setMode]=useState('공식 서버')
  useEffect(()=>{
   const listener=AppState.addEventListener('change',v=>{if(v!=='active')exit()})
-  let stopped=false
+  let stopped=false,close=null
   const show=t=>{if(!stopped)setMessage(t)}
-  async function loop(){
-   let key='',attempts=0,locked=false,revealAt=0
-   while(!stopped){
-    try{
-     const q=await api('/official-status')
-     if(stopped)return
-     setMode('공식 서버 · '+(q.mode==='practice'?'연습':'대회'))
-     if(q.phase!=='live'){
-      show(({idle:'문제 시작 대기',reveal:'정답 공개 · 다음 문제 대기',done:'종료'})[q.phase]||'대기')
-      if(q.phase==='reveal'){
-       if(!revealAt)revealAt=Date.now()
-       await wait(Date.now()-revealAt<4500?160:320)
-      }else{revealAt=0;await wait(320)}
-      continue
+  // 공식 서버 이벤트 스트림(SSE): 문제가 열리는 순간 받는다. 끊기면 0.5초 뒤 다시 연결한다.
+  function stream(onState){
+   let xhr,seen=0,buffer='',timer
+   const open=()=>{
+    if(stopped)return
+    xhr=new XMLHttpRequest();seen=0;buffer=''
+    xhr.open('GET',contest+'/stream')
+    xhr.setRequestHeader('Accept','text/event-stream')
+    xhr.setRequestHeader('Cache-Control','no-cache')
+    xhr.onprogress=()=>{
+     const text=xhr.responseText||''
+     buffer+=text.slice(seen);seen=text.length
+     const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()
+     for(const f of frames){
+      if(!/^event:\s*(round_start|snapshot|reveal|mode|final)\s*$/m.test(f))continue
+      try{const v=JSON.parse(f.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5)).join(''));const q=toState(v.state||v);if(q)onState(q)}catch{}
      }
-     revealAt=0
-     if(q.round!==key){
-      key=q.round;attempts=0;locked=q.submitted?.includes(user.seat);setTiming('')
-      if(locked)show(q.no+'번 · 이미 제출됨')
-     }
-     if(locked){await wait(q.left<1000?200:800);continue}
-     if(attempts>=4){show('인식 실패 · 새 문제 대기');await wait(1100);continue}
-     attempts++
-     const started=Date.now()
-     show(q.no+'번 · 자동 촬영')
-     const {image,method}=await capture(cam.current,attempts>2)
-     const captured=Date.now()
-     if(stopped)return
-     show(q.no+'번 · AI 풀이 중')
-     const answer=await api('/solve',{image,captureMs:captured-started},9500)
-     const solved=Date.now()
-     if(stopped)return
-     const breakdown='전체 '+(solved-started)+'ms · 촬영 '+(captured-started)+'ms · AI '+(solved-captured)+'ms'
-     setTiming(breakdown)
-     if(![1,2,3,4].includes(answer.choice)||(answer.number>0&&answer.number!==q.no)){
-      show('문제와 보기 4개를 맞춰 주세요');await wait(60);continue
-     }
-     const current=Date.now()-started+1800<q.left?q:await api('/official-status')
-     if(stopped)return
-     if(current.phase!=='live'||current.round!==key||current.left<350||!Number.isFinite(q.left)||Date.now()-started>q.left-350)continue
-     if(current.submitted.includes(user.seat)){locked=true;show('이미 제출됨');continue}
-     locked=true
-     show(answer.choice+'번 제출 중')
-     try{
-      const r=await api('/answer',{mode:'contest',token:user.token,choice:answer.choice},5000)
-      if(stopped)return
-      if(!r.ok)show(r.message||r.error||'접수 확인 필요')
-      else{
-       Vibration.vibrate(90)
-       setTiming(breakdown+'\n제출 '+(Date.now()-solved)+'ms · '+(method==='preview'?'빠른 촬영':'일반 촬영'))
-       show(r.question_no+'번 문제 · '+r.choice+'번 제출 · '+r.elapsed+'초'+(r.correct===undefined?'':r.correct?' · 정답 '+r.points+'점':' · 오답'))
-      }
-     }catch{show('접수 미확인 · 프로젝터 확인')}
-    }catch(e){
-     show(e.message==='/solve'?'AI 요청 실패 · 연결 확인':'카메라와 네트워크 확인')
-     await wait(1400)
+     if(seen>2e6)xhr.abort()
     }
+    xhr.onloadend=()=>{if(!stopped)timer=setTimeout(open,500)}
+    xhr.send()
    }
+   open()
+   return ()=>{clearTimeout(timer);xhr?.abort()}
+  }
+  async function loop(){
+   let state=null,wake=null,streamAt=0,lastWarm=0
+   const update=(q,fromStream)=>{q.at=Date.now();if(fromStream)streamAt=q.at;state=q;wake?.()}
+   const nap=ms=>new Promise(r=>{wake=r;setTimeout(r,ms)})
+   close=stream(q=>update(q,true))
+   // 스트림이 끊겼을 때를 위한 보조 조회. 요청을 보낸 뒤 스트림이 더 새 상태를 받았으면 버린다.
+   ;(async()=>{while(!stopped){const sent=Date.now();try{const q=await api('/official-status');if(q&&sent>=streamAt)update(q)}catch{}await wait(500)}})()
+   const handled=new Set()
+   while(!stopped){
+    const q=state
+    if(!q){show('공식 서버 연결 중');await nap(300);continue}
+    setMode('공식 서버 · '+(q.mode==='practice'?'연습':'대회'))
+    if(q.phase!=='live'){
+     show(({idle:'문제 시작 대기',reveal:'정답 공개 · 다음 문제 대기',done:'종료'})[q.phase]||'대기')
+     // 대기 중에 AI 서버와 OpenAI 연결을 데워 둔다
+     if(remote&&Date.now()-lastWarm>8000){lastWarm=Date.now();api('/warm').catch(()=>{})}
+     await nap(1000);continue
+    }
+    if(handled.has(q.round)){await nap(1000);continue}
+    handled.add(q.round)
+    if(q.submitted?.includes(user.seat)){show(q.no+'번 · 이미 제출됨');continue}
+    await attack(q,()=>state)
+   }
+  }
+  // 한 문제 풀이: 사진을 0.25초 간격으로 최대 3장까지 겹쳐 보내고, 번호가 맞는 첫 답을 바로 제출한다.
+  // 문제가 막 바뀐 순간의 사진은 이전 화면일 수 있어 다음 사진이 그 몫을 메운다.
+  async function attack(q,now){
+   const round=q.round,opened=Date.now(),deadline=q.at+(Number.isFinite(q.left)?q.left:15000)
+   show(q.no+'번 · 자동 촬영');setTiming('')
+   let winner=null,last=null,inflight=0,shots=0
+   const alive=()=>!stopped&&!winner&&now().round===round&&now().phase==='live'&&Date.now()<deadline-400
+   const w=await new Promise(resolve=>{(async()=>{
+    while(alive()&&shots<12){
+     if(inflight>=3){await wait(30);continue}
+     shots++
+     const t0=Date.now()
+     let pic
+     try{pic=await capture(cam.current)}catch{await wait(150);continue}
+     const t1=Date.now()
+     if(!alive())break
+     inflight++
+     if(shots===1)show(q.no+'번 · AI 풀이 중')
+     api('/solve',{image:pic.image,captureMs:t1-t0},6000).then(a=>{
+      last={a,t0,t1,t2:Date.now(),method:pic.method}
+      if(!winner&&[1,2,3,4].includes(a.choice)&&(a.number===0||a.number===q.no)){winner=last;resolve(winner)}
+     },()=>{}).finally(()=>{inflight--})
+     await wait(250)
+    }
+    while(inflight>0&&!winner&&!stopped)await wait(30)
+    resolve(winner)
+   })()})
+   if(stopped)return
+   if(!w){show(last?'문제와 보기 4개를 맞춰 주세요':'인식 실패 · 새 문제 대기');return}
+   const cur=now()
+   if(cur.round!==round||cur.phase!=='live'||Date.now()>deadline-300)return
+   const breakdown='전체 '+(w.t2-opened)+'ms · 촬영 '+(w.t1-w.t0)+'ms · AI '+(w.t2-w.t1)+'ms · 사진 '+shots+'장'
+   setTiming(breakdown)
+   show(w.a.choice+'번 제출 중')
+   try{
+    const r=await api('/answer',{mode:'contest',token:user.token,choice:w.a.choice},5000)
+    if(stopped)return
+    if(!r.ok)show(r.message||r.error||'접수 확인 필요')
+    else{
+     Vibration.vibrate(90)
+     setTiming(breakdown+'\n제출 '+(Date.now()-w.t2)+'ms · '+(w.method==='preview'?'빠른 촬영':'일반 촬영'))
+     show(r.question_no+'번 문제 · '+r.choice+'번 제출 · '+r.elapsed+'초'+(r.correct===undefined?'':r.correct?' · 정답 '+r.points+'점':' · 오답'))
+    }
+   }catch{show('접수 미확인 · 프로젝터 확인')}
   }
   async function compare(){
    const url='http://127.0.0.1:18792'
@@ -145,7 +179,7 @@ function Live({user,exit,bench}){
    }
   }
   if(ready){if(bench)compare();else loop()}
-  return ()=>{stopped=true;listener.remove()}
+  return ()=>{stopped=true;close?.();listener.remove()}
  },[ready])
  return <ScrollView contentContainerStyle={s.live}>
   <View style={s.row}><Text style={s.title}>그루 10</Text><Text style={s.mint}>{bench?'USB 비교 · 제출 없음':mode}</Text></View>

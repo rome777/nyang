@@ -1,8 +1,52 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>냥이냥이 · 성적 기록</title>
 <style>
-*{box-sizing:border-box}body{background:#0b151b;color:#f0f6f5;font:15px/1.55 system-ui;margin:0;letter-spacing:-.02em}main{max-width:1140px;margin:auto;padding:28px 5vw 60px}header,nav,.line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}header{border-bottom:1px solid #30414a;padding-bottom:20px}strong{font-size:21px}a,select{background:#20303a;color:#bdd0d6;text-decoration:none;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:600}a.on{background:#84efc1;color:#142821}nav{gap:6px}h1{font-size:clamp(26px,5vw,42px);margin:32px 0 4px}h2{font-size:20px;margin:0 0 14px}p,small{color:#aac0c7}p{margin:7px 0 12px}b,.ok{color:#84efc1}.bad{color:#ffaf93}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}section,.tile{padding:20px;background:#13232d;border:1px solid #253944;border-radius:18px;margin:16px 0}.tile{margin:0;padding:17px}.tile span{display:block;font-variant-numeric:tabular-nums;font-size:clamp(19px,3vw,32px);font-weight:740}small{font-size:13px}.scroll{overflow:auto}table{width:100%;white-space:nowrap;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:11px 10px;border-bottom:1px solid #2a404a}th{color:#9db6c0;font-size:13px}td:first-child,th:first-child{text-align:left}code{color:#ffda85}#bars{display:flex;gap:5px;height:115px;align-items:end;border-bottom:1px solid #58707b}#bars i{flex:1;max-width:50px;border-radius:5px 5px 0 0;background:#84efc1}.warn{color:#ffd786}button{font:inherit}article{padding:13px 0;border-bottom:1px solid #30414a}article:last-child{border:0}article b{font-size:17px}select{max-width:43vw}details{padding-top:10px}summary{cursor:pointer;color:#9df3ce}@media(max-width:680px){.grid{grid-template-columns:repeat(2,1fr);gap:8px}section{padding:14px}a,select{font-size:13px;padding:8px}.tile{padding:12px}header{gap:16px}}
+:root{--bg:#0b151b;--card:#13232d;--line:#253944;--ink:#f0f6f5;--ink2:#9db6c0;--mint:#84efc1;--s1:#338ced;--s2:#e76624;--s3:#5f7480;--bad:#dc3c3d;--good:#53c556}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;letter-spacing:-.01em}
+main{max-width:980px;margin:auto;padding:24px 5vw 60px}
+header,nav,.filters{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}strong{font-size:21px}nav{gap:6px}
+a,select{background:#20303a;color:#bdd0d6;text-decoration:none;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:600}a.on{background:var(--mint);color:#142821}
+.filters{justify-content:flex-start;margin:4px 0 8px}select{max-width:100%}
+h1{font-size:clamp(26px,5vw,38px);margin:28px 0 4px}h2{font-size:19px;margin:0 0 6px}
+p,small{color:var(--ink2)}p{margin:6px 0 12px}b{color:var(--mint)}.bad{color:#ff8f8f}code{color:#ffda85;font-size:.92em}
+section,.tile{padding:20px;background:var(--card);border:1px solid var(--line);border-radius:18px;margin:16px 0}
+.hero{display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:12px;align-items:stretch;margin:14px 0}
+.hero>div:first-child{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;flex-direction:column;justify-content:center}
+.hero>div:first-child span{font-size:clamp(30px,4.2vw,50px);font-weight:750;line-height:1.15;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}section .grid{grid-template-columns:repeat(4,1fr)}
+.tile{margin:0;padding:15px}.tile span{display:block;font-size:clamp(19px,3vw,26px);font-weight:720}small{font-size:13px}
+.delta small{display:block}.delta em{display:block;font-style:normal;font-weight:700;font-size:15px;margin-top:2px}.hero span small{font-size:.45em;color:var(--ink2)}.delta em.up{color:var(--good)}.delta em.down{color:#ff8f8f}
+.about{margin:2px 0 0}.note{font-size:13px;margin-top:12px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin:4px 0 6px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend .s1,svg .s1{background:var(--s1);fill:var(--s1)}.legend .s2,svg .s2{background:var(--s2);fill:var(--s2)}.legend .s3,svg .s3{background:var(--s3);fill:var(--s3)}
+.chart{width:100%}.chart svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font:12px system-ui,sans-serif;fill:var(--ink2)}svg .label{fill:var(--ink);font-size:13px}svg .value{fill:var(--ink);font-weight:700;font-size:13px}
+svg .mark{fill:#ff8f8f;font-weight:800;font-size:13px}svg .reflabel{fill:var(--ink);font-size:12px;font-weight:600}
+svg .grid{stroke:#20333d;stroke-width:1}svg .axis{stroke:#4a606b;stroke-width:1}svg .ref{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:6 4}
+svg .hit{fill:transparent}svg .dot{stroke:var(--card);stroke-width:2}
+svg [data-tip]{outline:none;cursor:default}svg [data-tip]:hover path,svg [data-tip]:focus path,svg [data-tip]:hover .dot,svg [data-tip]:focus .dot{filter:brightness(1.25)}
+.tooltip{position:absolute;z-index:9;pointer-events:none;background:#06212b;border:1px solid #3a5866;border-radius:10px;padding:9px 12px;font-size:13px;color:var(--ink2);box-shadow:0 6px 24px #0008;max-width:260px}
+.tooltip b{display:block;color:var(--ink);margin-bottom:3px}.tooltip strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.scroll{overflow:auto}table{width:100%;white-space:nowrap;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;margin-top:8px}
+td,th{padding:9px 10px;border-bottom:1px solid #2a404a}th{color:#9db6c0;font-size:13px}td:first-child,th:first-child{text-align:left}
+details{padding-top:10px}summary{cursor:pointer;color:#9df3ce;font-weight:600}
+article{padding:11px 0;border-bottom:1px solid #30414a}article:last-child{border:0}
+.timeline{list-style:none;margin:8px 0 0;padding:0 0 0 18px;border-left:2px solid var(--line)}.timeline li{position:relative;padding:2px 0 10px 8px}
+.timeline li::before{content:"";position:absolute;left:-25px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--mint);border:2px solid var(--card)}.timeline p{margin:2px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.kpi>span{font-size:clamp(24px,3.2vw,34px);font-weight:750;line-height:1.1;white-space:nowrap}.kpi>span small{font-size:.5em;color:var(--ink2);font-weight:600}
+.mini svg{display:block;width:100%;height:auto;overflow:visible}.parts{display:block;margin-top:2px}
+.cmp{display:block;line-height:1.4}.cmp em{font-style:normal;font-weight:700;margin-right:4px}.cmp em.up{color:var(--good)}.cmp em.down{color:#ff8f8f}
+.vs{margin:4px 0 0;font-size:14px}h3{font-size:15px;margin:4px 0;color:var(--ink2);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.setrow{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid #20333d;overflow-x:auto}.setrow>div{min-width:130px}.setrow b,.setrow small{display:block;white-space:nowrap}
+svg.cells{flex:none}svg .celltext{fill:#fff;font-size:11px;font-weight:700}.legend .s4,svg .s4{background:#3a4b55;fill:#3a4b55}
+svg .track{fill:#20333d}svg .line{fill:none;stroke:var(--s1);stroke-width:2}svg .med{stroke:var(--ink);stroke-width:2.5}svg .target{stroke:var(--ink);stroke-width:2}
+.check{display:flex;align-items:center;gap:6px;color:var(--ink2);font-size:14px}.empty{border-style:dashed}
+@media(max-width:720px){.kpis{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.hero{grid-template-columns:1fr}section .grid{grid-template-columns:repeat(2,1fr)}section{padding:14px}a,select{font-size:13px;padding:8px}.tile{padding:12px}}
 </style>
-<main><header><strong><b>ฅ</b> 냥이냥이　<small>그루 10</small></strong><nav><a href="/local">로컬 연습</a><a href="/official">공식 서버</a><a href="/versions">버전 기록</a></nav></header>
+<main><header><strong><b>ฅ</b> 냥이냥이　<small>그루 10</small></strong><nav><a href="/local">로컬 연습</a><a href="/official">공식 서버</a><a href="/versions">실험 기록</a></nav></header>
 <div id="body">기록을 불러오는 중…</div></main>
 <script type="module" src="/report.js"></script></html>

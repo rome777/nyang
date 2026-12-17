@@ -87,7 +87,7 @@ function tick(id){
  const fp=fingerprint(pixels)
  const score=fp?focusScore(pixels):0
  const draw=()=>{
-  const width=Math.min(1408,Math.floor(w/4)*4)
+  const width=Math.min(768,Math.floor(w/4)*4)
   if(shot.width!==width){shot.width=width;shot.height=width*3/4}
   shot.getContext('2d').drawImage(...src,0,0,width,width*3/4)
  }
@@ -97,7 +97,7 @@ function tick(id){
  session.frame(fp,()=>{
   used=true
   if(!(last?.session===session&&last.score>score&&distance(last.fp,fp)<.10&&performance.now()-last.at<90))draw()
-  return shot.toDataURL('image/jpeg',.84).split(',')[1]
+  return shot.toDataURL('image/jpeg',.82).split(',')[1]
  })
  if(!used&&fp&&session.waiting()){
   draw()

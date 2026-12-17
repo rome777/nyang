@@ -28,8 +28,10 @@ export function parse(text){
   return {title:fields[0],options:fields.slice(1,5),answer:Number(fields[5])}
  })
 }
+// 공식 대회의 문제당 시간. 정답은 이 시간 동안 1,000점에서 500점까지 선형으로 깎인다.
+export const QUESTION_SECONDS=15
 export function contest(now=Date.now,onRecord=()=>{}){
- let bank=parse(sample),index=0,phase='idle',duration=10,deadline=0,round='',rows=[],past=[]
+ let bank=parse(sample),index=0,phase='idle',duration=QUESTION_SECONDS,deadline=0,round='',rows=[],past=[]
  const present=new Map()
  const validSeat=seat=>Number.isInteger(seat)&&seat>=1&&seat<=20
  function attendees(){
@@ -61,12 +63,12 @@ export function contest(now=Date.now,onRecord=()=>{}){
   return {phase,round,no:index+1,count:bank.length,duration,left:Math.max(0,deadline-now()),title,options,participants:attendees(),
    answer:phase==='done'?answer:null,rows:phase==='live'?rows.map(({seat,choice,elapsed})=>({seat,choice,elapsed})):rows,past}
  }
- function control({action,text,seconds=10,expected,expectedRound}){
+ function control({action,text,seconds=QUESTION_SECONDS,expected,expectedRound}){
   sync()
   if((expected!==undefined&&expected!==phase)||(expectedRound!==undefined&&expectedRound!==round))throw Error('진행 상태가 변경되었습니다.')
   if(action==='start'&&phase!=='live'){
    if(!Number.isInteger(seconds)||seconds<1)throw Error('제한 시간을 확인하세요.')
-   bank=parse(text);duration=Math.min(10,seconds);past=[];index=0;next()
+   bank=parse(text);duration=Math.min(QUESTION_SECONDS,seconds);past=[];index=0;next()
   }else if(action==='reveal'&&phase==='live')finish()
   else if(action==='end'&&phase==='live')finish(true)
   else throw Error('진행 상태를 확인하세요.')
@@ -86,7 +88,7 @@ export function contest(now=Date.now,onRecord=()=>{}){
   if(left<=0)return fail('time_over','시간 종료')
   const elapsed=Number((duration-left/1000).toFixed(2))
   const correct=choice===bank[index].answer
-  const points=correct?Math.max(500,Math.round(1000-elapsed*500/60)):0
+  const points=correct?Math.max(500,Math.round(1000-elapsed*500/QUESTION_SECONDS)):0
   const row={seat,choice,elapsed,correct,points}
   if(timing&&['capture','ai','check','attempts'].every(k=>Number.isInteger(timing[k])&&timing[k]>=0&&timing[k]<=60000)){
    const {capture,ai,check,attempts}=timing

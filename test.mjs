@@ -9,12 +9,19 @@ test('연습 시간 상한, 빈 방, 시간 초과와 이전 답 차단',()=>{
  assert.equal(parse(sample).length,20)
  assert.throws(()=>parse('bad'))
  const q=game.control({action:'start',seconds:60,text:sample})
- assert.equal(q.duration,10)
- clock=9999
+ assert.equal(q.duration,15)
+ clock=14999
  assert.equal(game.state().no,1)
- clock=10000
+ clock=15000
  assert.equal(game.state().no,2)
  assert.equal(game.answer({token:'LOCAL001',choice:1,round:q.round}).error,'time_over')
+})
+test('정답 점수는 15초 동안 1,000점에서 500점까지 선형 감점',()=>{
+ let clock=0
+ const game=contest(()=>clock)
+ const {round}=game.control({action:'start',seconds:15,text:sample})
+ clock=3000
+ assert.equal(game.answer({token:'LOCAL010',choice:parse(sample)[0].answer,round}).points,900)
 })
 test('한 명만 접속했을 때 제출 즉시 전환, 마지막 문제에서 종료',()=>{
  const game=contest()
@@ -154,7 +161,11 @@ test('AI 요청은 번호와 정답만 생성하고 판독 불가를 구분한�
  assert.equal(answer.choice,0)
 })
 
-import {paired,summary} from './cloud/public/stats.mjs'
+import {paired,summary,latestVersion} from './cloud/public/stats.mjs'
+test('리포트 기본 버전은 가장 최근 기록의 소스이고 미확인과 시각 미상은 제외',()=>{
+ assert.equal(latestVersion([{version:'old',at:1},{version:'new',at:5},{version:'미확인',at:9},{version:'nil',at:null}]),'new')
+ assert.equal(latestVersion([{version:'미확인',at:3}]),null)
+})
 test('동일 출처와 모드, 공통 문제만 비교하고 미채점은 제외',()=>{
  const first={source:'local',mode:'local',question:'a',version:'A',elapsed:5,correct:false,ai:3000}
  const rows=[first,{...first,version:'B',elapsed:2,correct:true,ai:1200},{...first,version:'B',elapsed:9,correct:null},{...first,question:'b',elapsed:8}]
@@ -166,21 +177,60 @@ test('동일 출처와 모드, 공통 문제만 비교하고 미채점은 제외
  assert.equal(r.ai,-1800)
  assert.equal(r.capture,null)
 })
+import {sets,judge} from './cloud/public/stats.mjs'
+test('세트는 번호가 다시 작아지거나 90초 넘게 끊기면 나누고, 빠짐·중복·낮은 정답률은 제외',()=>{
+ const r=(no,at,correct=true,version='v')=>({source:'official',mode:'practice',version,no,at,correct})
+ const list=judge(sets([r(1,0),r(2,25e3),r(3,50e3),r(1,60e3),r(2,85e3),r(1,400e3),r(2,425e3),r(3,450e3,false),r(1,900e3),r(2,925e3),r(2,926e3),r(3,950e3)]))
+ assert.deepEqual(list.map(s=>s.rows.length),[3,2,3,4])
+ assert.deepEqual(list.map(s=>s.ok),[true,false,false,false])
+ assert.deepEqual(list.map(s=>s.reasons.join()),['','1문제 빠짐','정답 2/3','같은 문제 중복 제출'])
+ const loose=judge(sets([{source:'local',mode:'local',version:'a',no:2,correct:true},{source:'local',mode:'local',version:'a',no:1,correct:true}]))
+ assert.equal(loose.length,1);assert.equal(loose[0].ok,true);assert.deepEqual(loose[0].rows.map(x=>x.no),[1,2])
+})
 import {focusScore} from './engine.js'
 test('흐린 경계보다 선명한 글자 경계를 우선한다',()=>{
  const score=row=>focusScore({width:7,height:5,data:Array(5).fill(row.flatMap(x=>[x,x,x,255])).flat()})
  assert.ok(score([0,0,0,255,255,255,255])>score([0,0,64,128,192,255,255]))
 })
-test('시간 초과 시 같은 사진을 한 번만 재요청한다',async()=>{
+test('같은 사진을 두 번 동시에 보내고, 둘 다 시간 초과면 한 번만 더 보낸다',async()=>{
  let calls=0
  const a=await solve('jpeg',async()=>{
-  if(++calls===1)throw new DOMException('timeout','TimeoutError')
+  if(++calls<=2)throw new DOMException('timeout','TimeoutError')
   return {ok:true,json:()=>({output:[{content:[{type:'output_text',text:'12:3'}]}]})}
  })
- assert.equal(calls,2)
+ assert.equal(calls,4)
  assert.equal(a.number,12)
  assert.equal(a.choice,3)
  assert.equal(a.retried,true)
+})
+test('동시에 보낸 두 요청 중 먼저 온 답을 쓰고 나머지는 취소한다',async()=>{
+ const signals=[]
+ const a=await solve('jpeg',async(_,{signal})=>{
+  signals.push(signal)
+  if(signals.length===1)return new Promise((_,no)=>signal.addEventListener('abort',()=>no(signal.reason)))
+  return {ok:true,json:()=>({output:[{content:[{type:'output_text',text:'7:2'}]}]})}
+ })
+ assert.deepEqual([a.number,a.choice],[7,2])
+ assert.equal(signals.length,2)
+ assert.equal(signals[0].aborted,true)
+})
+test('스트리밍 응답은 번호:답이 완성되면 바로 읽기를 멈춘다',async()=>{
+ const enc=new TextEncoder()
+ let tail=false
+ async function* body(){
+  yield enc.encode('data: {"type":"response.output_text.delta","delta":"1"}\n')
+  yield enc.encode('data: {"type":"response.output_text.delta","delta":"4:"}\ndata: {"type":"response.output_text.delta","delta":"2"}\n')
+  tail=true
+  yield enc.encode('data: {"type":"response.output_text.delta","delta":"9"}\n')
+ }
+ const a=await solve('jpeg',async(_,init)=>{assert.equal(JSON.parse(init.body).stream,true);return {ok:true,body:body()}})
+ assert.deepEqual([a.number,a.choice],[14,2])
+ assert.equal(tail,false)
+})
+test('HTTP 오류는 재요청하지 않고 실패로 돌려준다',async()=>{
+ let calls=0
+ await assert.rejects(solve('jpeg',async()=>{calls++;return {ok:false,status:401}}),/AI HTTP 401/)
+ assert.equal(calls,2)
 })
 test('형식이 깨진 응답은 제출하지 않는다',async()=>{
  const a=await solve('jpeg',async()=>({ok:true,json:()=>({output:[{content:[{type:'output_text',text:'12:5'}]}]})}))

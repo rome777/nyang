@@ -1,6 +1,8 @@
 import {execFileSync} from 'node:child_process'
 import {writeFileSync} from 'node:fs'
-const entries=execFileSync('git',['log','--format=%H%x09%s'],{encoding:'utf8'}).trim().split('\n')
+const entries=execFileSync('git',['log','--format=%H%x09%cI%x09%s'],{encoding:'utf8'}).trim().split('\n')
+// 리포트에서 해시 대신 보여 줄 이름: 커밋 시각(KST)과 그 시점 app.json의 앱 버전
+const appAt=sha=>{try{return JSON.parse(execFileSync('git',['show',sha+':app.json'],{encoding:'utf8'})).expo.version}catch{return null}}
 const notes={
  'c940fff':['전체 시간은 촬영 시작부터 풀이 응답까지입니다. 제출 왕복은 별도 표시합니다.','카메라와 AI 모델은 1.0.4와 동일합니다.'],
  '5b51112':['같은 이미지에서 모델별 판독과 정답을 구분하고 요청 순서를 바꿔 비교했습니다.','기존 모델이 PC 생성 이미지 20개를 모두 맞혔습니다.'],
@@ -19,10 +21,10 @@ const notes={
  '32d3d7c':['접속 중과 인식 중을 분리했습니다. 참여자만 전원 제출 조건에 포함합니다.','그루 10의 접속 표시를 실기기에서 확인했습니다.']
 }
 const history=entries.map(line=>{
- const [sha,title]=line.split('\t'),id=sha.slice(0,10)
+ const [sha,date,title]=line.split('\t'),id=sha.slice(0,10)
  const [change,test]=notes[id.slice(0,7)]||['변경 파일 · '+execFileSync('git',['show','--format=','--name-only',sha],{encoding:'utf8'}).trim().split('\n').join(', '),'비교 가능한 실측은 서버별 리포트에서 확인하세요.']
  const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
- return {id,name:escape(title),change:escape(change),test:escape(test)}
+ return {id,at:Date.parse(date),app:appAt(sha),name:escape(title),change:escape(change),test:escape(test)}
 })
 writeFileSync('cloud/public/versions.json',JSON.stringify(history))
 writeFileSync('cloud/revision.mjs',"export const revision='"+history[0].id+"'\n")

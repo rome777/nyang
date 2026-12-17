@@ -1,117 +1,196 @@
-import {median,totalMs,summary,paired} from './stats.mjs'
+import {median,totalMs,summary,latestVersion,sets,judge} from './stats.mjs'
+import {hstack,vstack,scatter,legend,enableTips,cells,meter,bins,minibar,line} from './charts.js'
 const $=s=>document.querySelector(s)
 const route=location.pathname.slice(1)||'local'
 const official=route==='official'
 for(const a of document.links)a.classList.toggle('on',a.pathname==='/'+route)
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const num=(x,unit='',d=2)=>Number.isFinite(x)?x.toFixed(d)+unit:'—'
-const signed=(x,u)=>x==null?'—':(x>0?'+':'')+num(x,u)
+const ms=n=>Number.isFinite(n)?Math.round(n).toLocaleString('ko-KR')+' ms':'—'
+const sec=n=>Number.isFinite(n)?n.toFixed(2)+'초':'—'
 const tile=(label,v,note='')=>'<div class="tile"><small>'+label+'</small><span>'+v+'</span><small>'+note+'</small></div>'
 const table=(heads,rows)=>'<div class="scroll"><table><thead><tr>'+heads.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(t=>'<td>'+t+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
-const format=t=>!t?"이관 · 시각 미상":new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
-const ms=n=>Number.isFinite(n)?n+' ms':'—'
-const duration=r=>ms(totalMs(r.ms,r.ai))
-const combined=a=>ms(median(a.map(r=>totalMs(r.ms,r.ai))))
-const history=await fetch('/versions.json').then(r=>r.json())
+const format=t=>!t?'시각 미상':new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
+const width=el=>Math.max(340,Math.min(820,(el?.clientWidth||700)-4))
+const PARTS=['촬영','AI 풀이','감지·제출 등']
+const COLORS=legend([['s1','촬영'],['s2','AI 풀이'],['s3','감지·제출 등']])
+enableTips()
+
+// 같은 기록의 접수 시간에서 촬영과 AI를 뺀 나머지 = 문제 감지, 업로드, 제출 확인
+const split=r=>{
+ const all=Number.isFinite(r.elapsed)?r.elapsed*1000:null
+ const rest=all==null?null:Math.max(0,all-(r.capture||0)-(r.ai||0))
+ return [r.capture,r.ai,rest]
+}
+
+/* ───── 로컬 · 공식 리포트 ───── */
+let all=[],picked=null,history=[],showAll=false
+const vinfo=v=>history.find(h=>v&&h.id.startsWith(String(v).slice(0,7)))
+const stamp=t=>new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
+// 해시 대신 "12. 17. 15:10 버전 (앱 1.0.5)"처럼 커밋 시각과 앱 버전으로 부른다
+const vshort=v=>{const h=vinfo(v);return h?stamp(h.at):v==='미확인'?'버전 미확인':'커밋 '+String(v).slice(0,7)}
+const vname=v=>{const h=vinfo(v);return h?stamp(h.at)+' 버전'+(h.app?' (앱 '+h.app+')':''):vshort(v)}
+const change=v=>vinfo(v)?.name||''
+const cellOf=r=>({cls:r.correct===false?'s2':r.correct==null?'s4':r.elapsed<=3?'s1':'s3',text:r.correct===false?'✕':String(r.no),
+ tip:[r.no+'번 · '+(r.correct==null?'채점 미확인':r.correct?'정답':'오답'),['접수',sec(r.elapsed)],['촬영',ms(r.capture)],['AI',ms(r.ai)],['점수',r.points==null?'—':r.points+'점']]})
+const CELLS=legend([['s1','3초 안에 정답'],['s3','3초 넘어 정답'],['s2','오답']])
+const setRow=s=>'<div class="setrow"><div><b>'+(s.start?format(s.start):'시각 미상')+'</b><small>'+(s.ok?s.rows.filter(r=>r.correct).length+'/'+s.rows.length+' 정답':esc(s.reasons.join(' · ')))+'</small></div>'+cells(s.rows.map(cellOf))+'</div>'
+function versionsOf(rows,groups){
+ const m=new Map()
+ for(const r of rows){const k=r.version||'미확인';const v=m.get(k)||{id:k,n:0,at:vinfo(k)?.at||0};v.n++;v.at=Math.max(v.at,r.at||0);m.set(k,v)}
+ for(const v of m.values())v.ok=groups.filter(s=>s.version===v.id&&s.ok).length
+ return [...m.values()].sort((a,b)=>b.at-a.at)
+}
+// 비교 문구: 좋아졌으면 ▲, 나빠졌으면 ▼
+const trend=(now,before,lowerBetter,diffText,beforeText)=>{
+ if(!Number.isFinite(now)||!Number.isFinite(before))return '<small class="cmp">직전 버전 기록 없음</small>'
+ const d=now-before
+ if(Math.abs(d)<1e-9)return '<small class="cmp">직전과 같음 · '+beforeText+'</small>'
+ const good=lowerBetter?d<0:d>0
+ return '<small class="cmp"><em class="'+(good?'up':'down')+'">'+(good?'▲ ':'▼ ')+diffText(Math.abs(d))+'</em> 직전 '+beforeText+'</small>'
+}
+function render(){
+ const pool=all.filter(r=>!official||!$('#mode').value||r.mode===$('#mode').value)
+ const groups=judge(sets(pool),pool)
+ const vs=versionsOf(pool,groups)
+ const latest=latestVersion(pool)
+ if(!picked||(picked!=='all'&&!vs.some(v=>v.id===picked)))picked=latest||'all'
+ $('#ver').innerHTML=vs.map(v=>'<option value="'+esc(v.id)+'">'+esc(vname(v.id))+(v.id===latest?' · 최신':'')+' · 제대로 푼 세트 '+v.ok+'개</option>').join('')+'<option value="all">모든 버전</option>'
+ $('#ver').value=picked
+ const mine=groups.filter(s=>picked==='all'||s.version===picked)
+ const used=mine.filter(s=>s.ok||showAll),skipped=mine.filter(s=>!s.ok)
+ const rows=used.flatMap(s=>s.rows)
+ const about='<p class="about">'+(picked==='all'?'모든 버전':'<b>'+esc(vname(picked))+'</b> · '+esc(change(picked)))+'</p>'
+ const skippedHtml=skipped.length?'<section><h2>집계에서 뺀 세트 '+skipped.length+'개</h2><p>1번부터 마지막 문제까지 빠짐없이 내고 80% 이상 맞힌 세트만 집계합니다.</p>'+CELLS+skipped.map(setRow).join('')+'</section>':''
+ if(!rows.length){
+  $('#data').innerHTML=about+'<section class="empty"><h2>이 버전에는 끝까지 제대로 푼 세트가 아직 없습니다</h2><p>'+(mine.length?'아래 세트는 문제가 빠졌거나 정답이 너무 적어 카메라가 화면을 제대로 보지 못한 것으로 보고 뺐습니다.':'아직 기록이 없습니다.')+'</p></section>'+skippedHtml
+  return
+ }
+ // 직전 버전 = 제대로 푼 세트가 있는 바로 앞 버전
+ const order=vs.filter(v=>v.ok&&v.id!=='미확인').reverse()
+ const at=order.findIndex(v=>v.id===picked)
+ const prev=at>0?order[at-1].id:null
+ const prow=prev?groups.filter(s=>s.version===prev&&s.ok).flatMap(s=>s.rows):[]
+ const s=summary(rows),p=summary(prow)
+ const n=rows.length,fast=rows.filter(r=>r.elapsed<=3).length,right=rows.filter(r=>r.correct).length
+ const pn=prow.length,pfast=prow.filter(r=>r.elapsed<=3).length,pright=prow.filter(r=>r.correct).length
+ const target=Math.ceil(n*.9),pct=(a,b)=>b?100*a/b:NaN
+ const kpi=(label,big,chart,cmp)=>'<div class="kpi"><small>'+label+'</small><span>'+big+'</span><div class="mini" data-mini="'+chart+'"></div>'+cmp+'</div>'
+ let html=about+
+  (prev?'<p class="vs">비교 기준: 직전 버전 <b>'+esc(vname(prev))+'</b></p>':'')+
+  '<div class="kpis">'+
+  kpi('접수 시간 (중앙값)',sec(s.elapsed),'elapsed',trend(s.elapsed,p.elapsed,true,d=>d.toFixed(2)+'초 빨라짐',sec(p.elapsed)).replace('빨라짐</em>',s.elapsed>p.elapsed?'느려짐</em>':'빨라짐</em>'))+
+  kpi('3초 안에 접수',fast+'<small> / '+n+'</small>','fast',trend(pct(fast,n),pct(pfast,pn),false,d=>Math.round(d)+'%p',pfast+'/'+pn))+
+  kpi('정답',right+'<small> / '+n+'</small>','right',trend(pct(right,n),pct(pright,pn),false,d=>Math.round(d)+'%p',pright+'/'+pn))+
+  kpi('촬영 + AI (중앙값)',ms(s.total),'total',trend(s.total,p.total,true,d=>Math.round(d).toLocaleString('ko-KR')+' ms 줄어듦',ms(p.total)).replace('줄어듦</em>',s.total>p.total?'늘어남</em>':'줄어듦</em>'))+
+  '</div>'+
+  '<section><h2>세트별 결과</h2><p>칸 하나가 한 문제입니다. 칸에 마우스를 올리면 시간과 점수가 나옵니다.</p>'+CELLS+used.map(setRow).join('')+'</section>'
+ const last=used[0].start==null?used.at(-1):used.reduce((a,b)=>(b.start||0)>(a.start||0)?b:a)
+ html+='<section><h2>문제마다 시간이 어디에 쓰였나</h2><p>'+(used.length>1?'가장 최근 세트 기준입니다. ':'')+'점선이 목표인 3초입니다.</p>'+COLORS+'<div class="chart" data-chart="questions"></div></section>'
+ if(order.length>=2)html+='<section><h2>버전마다 얼마나 나아졌나</h2><p>제대로 푼 세트만 비교합니다.</p><div class="two"><div><h3>접수 시간 중앙값</h3><div class="chart" data-chart="trend-elapsed"></div></div><div><h3>3초 안에 접수한 비율</h3><div class="chart" data-chart="trend-fast"></div></div></div></section>'
+ html+=skippedHtml
+ html+='<section><details><summary>제출 기록 '+rows.length+'건 표로 보기</summary>'+table(['시각 (KST)','문제','결과','접수','점수','촬영','AI','버전'],rows.map(r=>[format(r.at),r.no,r.correct==null?'미확인':r.correct?'<b>정답</b>':'<span class="bad">오답</span>',sec(r.elapsed),r.points??'—',ms(r.capture),ms(r.ai),esc(vshort(r.version))]))+'</details><p class="note">'+(official?'공식 기록의 AI 시간은 서버에서 잰 값이라 휴대폰 업로드는 "감지·제출 등"에 들어갑니다.':'AI 시간은 마지막 요청의 왕복이고, 재촬영 대기는 "감지·제출 등"에 들어갑니다.')+' 버전 이름은 기록 당시 서버 코드의 커밋 시각입니다.</p></section>'
+ $('#data').innerHTML=html
+ // 작은 그래프
+ const mw=el=>Math.max(160,Math.min(300,el.clientWidth||240))
+ const m=k=>$('[data-mini='+k+']')
+ m('elapsed').innerHTML=bins(rows.map(r=>r.elapsed),{width:mw(m('elapsed'))})
+ m('fast').innerHTML=meter(fast,n,{width:mw(m('fast')),target,targetLabel:'목표 '+target})
+ m('right').innerHTML=meter(right,n,{width:mw(m('right')),cls:'s1'})
+ m('total').innerHTML=minibar([s.capture,s.ai],{width:mw(m('total')),names:['촬영','AI 풀이'],max:Math.max(s.total||0,p.total||0)})+'<small class="parts">촬영 '+ms(s.capture)+' · AI '+ms(s.ai)+'</small>'
+ const q=$('[data-chart=questions]')
+ q.innerHTML=vstack(last.rows.map(r=>({label:String(r.no),parts:split(r),mark:r.correct===false?'✕':'',
+  tip:[r.no+'번 · '+(r.correct==null?'채점 미확인':r.correct?'정답':'오답'),['접수',sec(r.elapsed)],...split(r).map((v,k)=>[PARTS[k],ms(v)])]})),{width:width(q),unit:'초',names:PARTS,ref:3000,refLabel:'목표 3초'})
+ const te=$('[data-chart=trend-elapsed]'),tf=$('[data-chart=trend-fast]')
+ if(te){
+  const pts=order.map(v=>{const a=groups.filter(g=>g.version===v.id&&g.ok).flatMap(g=>g.rows);return {v,a,x:summary(a)}})
+  te.innerHTML=line(pts.map(({v,x,a})=>({label:vshort(v.id),y:x.elapsed,tip:[vname(v.id),['접수 중앙값',sec(x.elapsed)],['문제',a.length+'개']]})),{width:Math.min(420,te.clientWidth||400),ref:3,refLabel:'목표 3초',fmtv:v=>v.toFixed(2)+'초'})
+  tf.innerHTML=line(pts.map(({v,a})=>{const f=a.filter(r=>r.elapsed<=3).length;return {label:vshort(v.id),y:100*f/a.length,tip:[vname(v.id),['3초 안에',f+'/'+a.length]]}}),{width:Math.min(420,tf.clientWidth||400),yMax:100,ref:90,refLabel:'목표 90%',fmtv:v=>Math.round(v)+'%'})
+ }
+}
+async function live(){
+ $('#body').innerHTML='<h1>'+(official?'공식 서버':'로컬 연습')+' 리포트</h1><p>'+(official?'공식 대회 서버에서 확인한 그루 10의 기록입니다.':'PC 출제실에서 그루 10이 제출한 기록입니다.')+' 최신 버전에서 끝까지 제대로 푼 세트만 보여 줍니다.</p>'+
+  '<div class="filters"><select id="ver" aria-label="버전"></select>'+(official?'<select id="mode" aria-label="모드"><option value="">연습 + 실전</option><option value="practice">공식 연습</option><option value="contest">실전</option></select>':'')+'<label class="check"><input type="checkbox" id="showall"> 뺀 세트도 집계</label><small id="updated"></small></div><div id="data"></div>'
+ $('#ver').onchange=e=>{picked=e.target.value;render()}
+ $('#showall').onchange=e=>{showAll=e.target.checked;render()}
+ if(official)$('#mode').onchange=()=>{picked=null;render()}
+ history=await fetch('/versions.json').then(r=>r.json()).catch(()=>[])
+ async function load(){
+  try{const r=await fetch('/api/report?source='+(official?'official':'local'));if(!r.ok)throw Error()
+   const next=await r.json()
+   if(JSON.stringify(all)!==JSON.stringify(next)){
+    const followLatest=!picked||picked===latestVersion(all)
+    all=next
+    if(followLatest)picked=null
+    render()
+   }
+   $('#updated').textContent=format(Date.now())+' 확인 · 30초마다 갱신'
+  }catch{$('#updated').textContent='기록을 불러오지 못했습니다. 다시 연결하는 중입니다.'}
+ }
+ await load();setInterval(load,30000)
+ let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>all.length&&render(),200)})
+}
+
+/* ───── 실험 기록 ───── */
 const bench=[
  ['GPT-4.1 mini · PC',[1945,827,645,738,691],[1,1,0,1,1]],
  ['GPT-4.1 · PC',[2570,634,794,781,589],[1,1,0,0,1]],
  ['GPT-4.1 mini · Vercel',[2125,1334,964,1244,1291],[1,1,0,0,1]]]
-async function modelReport(){
- const {phone,synthetic,captures,detail,luna}=await fetch('/models.json').then(r=>r.json())
- function block(data,title){
-  const keys=Object.keys(data[0].models)
-  const shots=data===phone?captures.filter(x=>!x.old).map(x=>x.ms):[]
-  const cost={'gpt-4.1-mini low':[.4,1.6],'gpt-4.1-mini':[.4,1.6],'gpt-6-luna':[.1,.5],'gpt-5.6-luna':[.2,1.2]}
-  const entries=keys.map(key=>{
-   const a=data.map(r=>r.models[key])
-   const times=a.map(x=>x.ms).sort((x,y)=>x-y)
-   const rates=cost[key]
-   const price=rates&&a.every(x=>Number.isFinite(x.input)&&Number.isFinite(x.output))?'$'+(a.reduce((s,r)=>s+r.input*rates[0]+r.output*rates[1],0)/20000).toFixed(3):'—'
-   return [key,a.filter(x=>x.correct).length,a.filter(x=>x.read).length,(times[9]+times[10])/2,times[17],a.filter(x=>x.retry).length,ms(median(a.map((x,i)=>totalMs(shots[i],x.ms)))),price]
-  }).sort((x,y)=>y[1]-x[1]||x[3]-y[3])
-  return '<h3>'+title+'</h3>'+table(['모델','정답','전체','촬영','AI','판독','AI 90백분위','재요청','1,000건 추정'],entries.map(([m,c,r,t,p,k,total,price])=>[m,c+'/20','<b>'+total+'</b>',ms(median(shots)),ms(t),r+'/20',ms(p),k+'회',price]))+
-   '<details><summary>문항별 전체 시간과 AI 응답</summary>'+table(['번호',...keys],data.map(r=>[r.n,...keys.map(k=>{const a=r.models[k];return (shots.length?'전체 '+ms(totalMs(shots[r.n-1],a.ms))+' · 촬영 '+ms(shots[r.n-1])+' · ':'')+'AI '+a.ms+' ms · '+(a.error?'오류':!a.read?'판독 실패':a.correct?'정답':'오답')})]))+'</details>'
+const cost={'gpt-4.1-mini low':[.4,1.6],'gpt-4.1-mini':[.4,1.6],'gpt-6-luna':[.1,.5],'gpt-5.6-luna':[.2,1.2]}
+function modelTable(data,shots=[]){
+ const keys=Object.keys(data[0].models)
+ return table(['모델','정답','판독','AI 중앙값','AI 90백분위','재요청','1,000건 추정'],keys.map(key=>{
+  const a=data.map(r=>r.models[key]),t=a.map(x=>x.ms).sort((x,y)=>x-y),rate=cost[key]
+  const price=rate&&a.every(x=>Number.isFinite(x.input))?'$'+(a.reduce((s,r)=>s+r.input*rate[0]+r.output*rate[1],0)/20000).toFixed(3):'—'
+  return [key,a.filter(x=>x.correct).length+'/20',a.filter(x=>x.read).length+'/20',ms(median(t)),ms(t[17]),a.filter(x=>x.retry).length+'회',price]
+ }).sort((x,y)=>parseInt(y[1])-parseInt(x[1])))
+}
+async function experiments(){
+ const [models,device,compare,pilot]=await Promise.all(['/models.json','/device.json','/compare.json','/pilot.json'].map(u=>fetch(u).then(r=>r.json())))
+ history=await fetch('/versions.json').then(r=>r.json())
+ const old=device.rows.filter(x=>x.method==='original'),pre=device.rows.filter(x=>x.method!=='original')
+ const c103=models.captures.filter(x=>x.old),c104=models.captures.filter(x=>!x.old)
+ const med=(a,k)=>median(a.map(x=>x[k]))
+ const phone=Object.keys(models.phone[0].models).map(k=>{const a=models.phone.map(r=>r.models[k]);return {label:k,x:median(a.map(x=>x.ms)),y:a.filter(x=>x.correct).length,pick:k==='gpt-4.1-mini'}})
+ const best=phone.find(p=>p.pick)
+ $('#body').innerHTML='<h1>실험 기록</h1><p>갤럭시 S21 실기기와 PC에서 같은 20문제로 비교한 결과입니다. 막대와 점에 마우스를 올리면 정확한 값이 나옵니다.</p>'+
+  '<div class="hero"><div><small>촬영 시간 (중앙값)</small><span>'+Math.round(med(old,'ms')).toLocaleString('ko-KR')+' → '+Math.round(med(pre,'ms'))+'</span><small>단위 ms · 사진 저장 → 미리보기 촬영</small></div><div class="grid">'+
+  tile('첫 사진 정답',pre.filter(x=>x.correct).length+' / 20','개선한 촬영 방식')+tile('촬영 + AI',ms(median(pre.map(r=>totalMs(r.ms,r.ai)))),'이전 '+ms(median(old.map(r=>totalMs(r.ms,r.ai)))))+tile('선택한 모델',esc(best.label),best.y+'/20 정답 · '+ms(best.x))+tile('AI 응답',ms(median(compare.map(x=>x.after.ms))),'짧은 출력 형식 적용 후')+'</div></div>'+
+  '<section><h2>① 사진을 저장하지 않고 미리보기에서 바로 찍기</h2><p>이전에는 사진을 파일로 저장한 뒤 잘라서 다시 압축했습니다. 지금은 카메라 미리보기 두 장 중 더 선명한 쪽을 메모리에서 바로 JPEG로 만듭니다. 위 두 줄과 아래 두 줄은 따로 측정했습니다.</p>'+legend([['s1','촬영'],['s2','AI 풀이']])+'<div class="chart" data-chart="capture"></div></section>'+
+  '<section><h2>② 빠르면서 정확한 모델 고르기</h2><p>휴대폰으로 찍은 같은 사진 20장을 모델 7종에 보냈습니다. 왼쪽 위에 있을수록 빠르고 정확합니다.</p><div class="chart" data-chart="models"></div><details><summary>모델별 표 보기</summary>'+modelTable(models.phone)+'<p class="note">1,000건 추정액은 성공한 응답의 토큰에 캐시 할인 전 표준 단가를 적용했습니다. GPT-5·6 계열은 추론 강도 none, 나머지는 온도 0입니다. low는 같은 모델에 저해상도 사진을 보낸 경우입니다.</p></details></section>'+
+  '<section><h2>③ AI에게 "번호:답"만 말하게 하기</h2><p>같은 사진 20장에서 응답 형식을 줄이고, 2.6초 안에 답이 없으면 같은 사진으로 한 번만 다시 묻게 했습니다.</p><div class="chart" data-chart="prompt"></div></section>'+
+  '<section><h2>Android 앱 버전</h2><ol class="timeline">'+[
+   ['1.0.5','촬영과 AI를 합친 전체 시간을 화면에 표시하고, 공식 통계에 촬영 시간을 보냅니다.'],
+   ['1.0.4','첫 장의 선명도 계산을 두 번째 프레임 대기와 겹쳤고, 문제 전환 직후 상태 확인 간격을 320ms에서 160ms로 줄였습니다.'],
+   ['1.0.3','카메라 모듈을 직접 컴파일해 미리보기 촬영을 넣었습니다. 판독에 실패하면 원본 사진으로 다시 찍습니다.'],
+   ['1.0.2','새 촬영 코드가 빌드에서 빠져 이전 방식으로 동작했습니다. 비교에서 제외했습니다.'],
+   ['1.0.1','세로 화면, 4:3 촬영, 구간 시간 표시를 넣었습니다.'],
+   ['1.0.0','그루 10 고정, 기기 보안 저장소, 클라우드 AI 풀이로 시작했습니다.']].map(([v,t])=>'<li><b>'+v+'</b><p>'+t+'</p></li>').join('')+'</ol></section>'+
+  '<section><h2>더 자세한 기록</h2>'+
+  '<details><summary>PC 생성 이미지 · 모델 비교 (흐림과 기울기 적용)</summary>'+modelTable(models.synthetic)+'</details>'+
+  '<details><summary>PC 생성 이미지 · 저가 모델 비교</summary>'+modelTable(models.luna)+'</details>'+
+  '<details><summary>PC 생성 이미지 · 고해상도와 저해상도</summary>'+modelTable(models.detail)+'</details>'+
+  '<details><summary>실기기 20문제별 촬영 · AI 시간</summary>'+table(['문항','1.0.1 사진 저장','1.0.3 미리보기','1.0.3 (2차)','1.0.4'],Array.from({length:20},(_,i)=>[i+1,...[old,pre,c103,c104].map(a=>{const r=a.find(x=>x.n===i+1);return r?'촬영 '+ms(r.ms)+' · AI '+ms(r.ai)+(r.correct?'':' · <span class="bad">오답</span>'):'—'})]))+'</details>'+
+  '<details><summary>응답 형식 비교 · 문항별</summary>'+table(['문항','기존','개선','예비 기존','예비 개선'],compare.map((x,i)=>[x.n,...[x.before,x.after,pilot[i].before,pilot[i].after].map(y=>ms(y.ms)+(y.correct?'':' · 실패')+(y.retried?' (재요청)':''))]))+'</details>'+
+  '<details><summary>초기 측정 · 예시 5문제</summary>'+table(['모델 · 경로','정답','중앙값','문제별 (ms)'],bench.map(([n,t,c])=>[n,c.reduce((a,b)=>a+b)+'/5',ms(median(t)),t.join(' · ')]))+'</details>'+
+  '<details><summary>소스 커밋 이력 '+history.length+'개</summary>'+history.map(h=>'<article><small>'+stamp(h.at)+(h.app?' · 앱 '+h.app:'')+'</small><br><b>'+esc(h.name)+'</b> <code>'+esc(h.id.slice(0,7))+'</code><p>'+esc(h.change)+'</p></article>').join('')+'</details></section>'
+ const draw=()=>{
+  const c=$('[data-chart=capture]')
+  c.innerHTML=hstack([
+   {label:'1.0.1 사진 저장',parts:[med(old,'ms'),med(old,'ai')],extra:[['정답',old.filter(x=>x.correct).length+'/20']]},
+   {label:'1.0.3 미리보기',parts:[med(pre,'ms'),med(pre,'ai')],extra:[['정답',pre.filter(x=>x.correct).length+'/20']]},
+   {label:'1.0.3 (2차 측정)',parts:[med(c103,'ms'),med(c103,'ai')],extra:[['정답',c103.filter(x=>x.correct).length+'/20']]},
+   {label:'1.0.4 계산 겹치기',parts:[med(c104,'ms'),med(c104,'ai')],extra:[['정답',c104.filter(x=>x.correct).length+'/20']]}],{width:width(c),names:['촬영','AI 풀이']})
+  const m=$('[data-chart=models]');m.innerHTML=scatter(phone,{width:width(m)})
+  const p=$('[data-chart=prompt]')
+  p.innerHTML=hstack([
+   {label:'기존 응답',parts:[median(compare.map(x=>x.before.ms))],extra:[['정답',compare.filter(x=>x.before.correct).length+'/20']]},
+   {label:'"번호:답" 형식',parts:[median(compare.map(x=>x.after.ms))],extra:[['정답',compare.filter(x=>x.after.correct).length+'/20']]}],{width:width(p),names:['AI 풀이'],classes:['s2']})
  }
- let html='<h2>모델 6종 비교 · 같은 사진, 같은 문제</h2><p>PC에서 Responses API로 문항마다 호출 순서를 바꾸고 같은 JPEG와 지시문을 사용했습니다. GPT-5와 6은 추론 강도 none, 나머지는 온도 0입니다. low는 같은 모델의 저해상도 입력입니다. 판독은 문항 번호 일치와 유효한 보기 반환을 뜻합니다. 전체는 각 사진의 촬영 시간과 AI 왕복 시간을 합한 뒤 구한 중앙값입니다. PC 생성 이미지는 촬영하지 않아 전체 시간이 없습니다. 1,000건 추정액은 단가를 확인한 세 모델의 성공 응답 토큰에 캐시 할인 전 표준 단가를 적용했습니다. 실패·중단된 호출 비용은 제외했습니다. 표준 요금은 <a href="https://developers.openai.com/api/docs/models/gpt-4.1-mini">4.1 mini</a> · <a href="https://developers.openai.com/api/docs/models/gpt-6-luna">6 Luna</a> · <a href="https://developers.openai.com/api/docs/models/gpt-5.6-luna">5.6 Luna</a>에서 확인할 수 있습니다.</p>'
- if(phone)html+='<p><b>속도 우선은 GPT-4.1 mini, 비용 우선은 GPT-6 Luna</b> · 실기기에서 둘 다 20문제를 맞혔습니다. PC 생성 이미지에서는 Luna가 1문제를 틀렸습니다.</p>'+block(phone,'갤럭시 S21 · 1.0.4 촬영 사진')
- html+=block(luna,'PC 생성 이미지 · 저가 모델 비교')+block(detail,'PC 생성 이미지 · 해상도 비교')
- html+=block(synthetic,'PC 생성 이미지 · 흐림과 기울기 적용')
- html+='<p>별도 호출 방식 비교에서도 GPT-4.1 mini의 Responses API를 유지했습니다. 생성 이미지 20장에서 Responses는 중앙값 726ms, 정답 20개였고 Chat Completions는 6,058.5ms, 정답 15개에 시간 초과 5개였습니다.</p>'
- $('#models').innerHTML=html
- if(captures){
-  const groups=[true,false].map(old=>captures.filter(x=>x.old===old))
-  const times=groups.map(a=>summary(a.map(x=>({capture:x.ms}))).capture)
-  const faster=groups[0].filter((x,i)=>x.ms>groups[1][i].ms).length
-  $('#current').innerHTML='<h2>갤럭시 S21 · 1.0.3 → 1.0.4</h2><p>두 번째 프레임 대기 중 첫 장의 선명도를 계산합니다. 1.0.4에서 두 방식을 번갈아 사용한 20문제 중 '+faster+'문제에서 더 빨랐습니다. 촬영 시간 중앙값 변화는 '+signed(times[1]-times[0],' ms')+'입니다.</p>'+table(['촬영 방식','전체','촬영','AI','첫 사진 판독','정답','일반 촬영 전환'],groups.map((a,i)=>[i?'1.0.4':'1.0.3','<b>'+combined(a)+'</b>',ms(times[i]),ms(summary(a).ai),a.filter(x=>x.read).length+'/20',a.filter(x=>x.correct).length+'/20',a.filter(x=>x.fallback).length+'회']))+'<p>전체는 문항마다 촬영과 AI 시간을 합산한 뒤 구한 중앙값입니다. 1.0.4에서 두 방식으로 찍은 사진을 PC에서 채점했습니다. 기준 모델 GPT-4.1 mini · 문제 시작 감지와 공식 서버 제출은 제외했습니다.</p><details><summary>문항별 전체 · 촬영 · AI 시간</summary>'+table(['번호','1.0.3','1.0.4'],groups[0].map((r,i)=>[r.n,...groups.map(a=>'전체 '+duration(a[i])+' · 촬영 '+ms(a[i].ms)+' · AI '+ms(a[i].ai))]))+'</details>'
- }
- if(['#models','#current','#device'].includes(location.hash))$(location.hash).scrollIntoView()
+ draw()
+ let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(draw,200)})
+ if(location.hash)$(location.hash)?.scrollIntoView()
 }
-async function deviceReport(){
- const {warm,rows}=await fetch('/device.json').then(r=>r.json())
- const complete=rows.length===40
- const body=complete?rows:warm
- const groups=[body.filter(x=>x.method==='original'),body.filter(x=>x.method!=='original')]
- const time=a=>summary(a.map(x=>({capture:x.ms}))).capture
- const [before,after]=groups.map(time)
- const pair=groups.map((a,i)=>[i?'1.0.3 새 방식':'1.0.1 촬영 방식',a.length,'<b>'+combined(a)+'</b>',ms(time(a)),ms(summary(a).ai),complete?a.filter(r=>r.read).length+'/20':'미측정',complete?a.filter(r=>r.correct).length+'/20':'미측정'])
- const result=r=>'전체 '+duration(r)+' · 촬영 '+r.ms+' ms · AI '+num(r.ai,' ms',0)+' · '+(r.error?'요청 실패':!r.read?'판독 실패':r.correct?'정답':'오답')+(r.retry?' · AI 재요청':'')
- const detail=complete?'<details><summary>20문제별 결과</summary>'+table(['문항','기존','개선'],Array.from({length:20},(_,i)=>[i+1,...groups.map(a=>result(a.find(x=>x.n===i+1)))]))+'</details>':'<p>화면의 네 모서리가 모두 감지되지 않아 채점하지 않았습니다. 첫 두 장을 제외하고 정렬 단계에서 촬영한 시간만 표시합니다.</p>'
- const delta=before&&after?' · 촬영 중앙값 '+num(Math.abs(1-after/before)*100,'%',1)+(after<before?' 단축':' 증가'):''
-  const same=complete&&groups.every(a=>a.every(r=>r.read&&r.correct))
- const headline=same?'<p><b>기존과 개선 모두 첫 사진 20개 중 20개 정답</b> · 기존 방식도 모두 판독했기 때문에 판독률 상승은 확인할 수 없습니다.</p>':''
- document.querySelector('#device').innerHTML='<h2>갤럭시 S21 실기기'+delta+'</h2>'+headline+'<p>2026.12.17 · SM-G991N · 소스 7ac82ec · Android 1.0.3에 기존 1.0.1의 사진 저장·크롭·재압축 코드를 함께 넣어 비교했습니다. 새 방식은 미리보기 두 장의 선명도를 비교해 바로 JPEG로 압축합니다.</p>'+table(['촬영 방식','표본','전체 중앙값','촬영 중앙값','AI 중앙값','첫 사진 판독','첫 사진 정답'],pair)+'<p>촬영 요청부터 전송용 이미지 준비까지 측정했습니다. 새 방식에서 일반 사진으로 전환한 횟수는 '+groups[1].filter(x=>x.method==='fallback').length+'회입니다.</p>'+detail+(complete?'<p>PC 화면의 연습 문제 20개를 후면 카메라로 촬영했습니다. 문제마다 기존 방식과 새 방식의 순서를 바꾸고 모서리 표시 4개를 확인했습니다. 촬영 후 사진을 PC에서 GPT-4.1 mini로 채점했습니다. AI 시간은 PC에서 API를 호출한 시간입니다. 휴대폰 업로드와 공식 접수 시간은 측정하지 않았습니다. 문제 번호가 일치하고 유효한 보기가 나오면 판독 성공입니다. 동일 사진 AI 재요청은 '+rows.filter(r=>r.retry).length+'회입니다. 재촬영과 공식 제출은 없습니다.</p>':'')
- if(location.hash==='#device')document.querySelector('#device').scrollIntoView()
-}
-async function experiment(){
- const [rows,pilot]=await Promise.all(['/compare.json','/pilot.json'].map(url=>fetch(url).then(r=>r.json())))
- const results=(data,k,label)=>{
-  const a=data.map(x=>x[k])
-  return [label,a.filter(x=>x.read&&!x.retried).length+'/20',a.filter(x=>x.correct).length+'/20',num(summary(a.map(x=>({ai:x.ms}))).ai,' ms',1),Math.max(...a.map(x=>x.ms))+' ms']
- }
- const cell=x=>x.ms+' ms · '+(x.timeout?'시간 초과':x.correct?'정답':'실패')+(x.retried?' (재요청)':'')
- document.querySelector('#device').insertAdjacentHTML('afterend','<section id="experiment"><h2>같은 사진 20장 · AI 처리 시간 24.3% 단축</h2><p>GPT-4.1 mini · PC에서 4:3 연습 화면에 흐림과 기울기를 적용했습니다. 문제마다 호출 순서를 교대했습니다. 촬영과 실제 제출 시간은 제외했습니다.</p>'+table(['조건','첫 요청 판독','정답','중앙값','최장'],[results(rows,'before','기존 ac7d971'),results(rows,'after','간결한 응답 + 재요청'),results(pilot,'before','예비 · 기존'),results(pilot,'after','예비 · 간결한 응답')])+'<p>20문제 중 14문제에서 단축됐습니다. 13번은 2.6초 뒤 같은 사진으로 한 번 더 요청했습니다. 첫 요청 판독은 문항 번호가 맞고 유효한 보기가 나온 경우입니다. 실물 카메라 인식률은 별도 측정이 필요합니다.</p><h2>웹 모의 카메라 · 10문제</h2><p>Chrome에서 같은 영상 생성 코드와 200ms 고정 모의 AI를 사용했습니다. 두 버전 모두 10건 제출에 성공했습니다. 단위는 중앙값입니다.</p>'+table(['조건','촬영 준비','제출 전 확인','모의 전체'],[['기존','100 ms','56.5 ms','363.5 ms'],['선명도 비교 + 새 프레임 감지','77 ms','28.5 ms','314 ms']])+'<details><summary>문항별 결과와 예비 실험</summary><p>예비 실험 5번은 시간 초과로 중단 후 해당 쌍부터 다시 실행했습니다. 최종 실험은 순서를 반대로 시작했습니다.</p>'+table(['문항','기존','개선','예비 기존','예비 변경'],rows.map((x,i)=>[x.n,cell(x.before),cell(x.after),cell(pilot[i].before),cell(pilot[i].after)]))+'</details></section>')
-}
-function versions(){
- $('#body').innerHTML='<h1>버전별 변경 기록</h1><section id="current"></section><section id="models"></section><section id="device"></section><p>앱 빌드와 소스 커밋은 별도로 관리합니다. 시각은 한국 기준입니다.</p><section><h2>동일 예시 5문제 · 실제 AI 호출</h2>'+table(['모델 · 경로','정답','중앙값','문제별 시간 (ms)'],bench.map(([name,t,c])=>[name,c.reduce((a,b)=>a+b)+'/5',num(summary(t.map(ai=>({ai}))).ai,' ms',0),t.join(' · ')]))+
- '<p>PC에서 만든 이미지로 측정한 풀이 요청 시간입니다. 촬영과 대회 제출은 포함하지 않습니다. 모델과 호출 경로, 지시문이 달라 차이의 원인을 한 가지로 단정할 수 없습니다. 세 조건 모두 3번 단위 계산에 실패했습니다.</p></section><section><h2>Android 배포</h2><article><b>1.0.5</b> · 촬영과 AI 왕복을 합친 전체 시간을 앱에 표시하고 제출 시간은 별도로 표시합니다.</article><article><b>1.0.4</b> · 첫 장의 선명도 계산과 프레임 대기를 겹치고 정답 공개 직후 4.5초 동안 상태 확인 간격을 320ms에서 160ms로 줄였습니다. 두 번째 촬영도 미리보기를 사용합니다.</article><article><b>1.0.3</b> · 카메라 모듈 직접 컴파일. 선명한 미리보기 선택, 메모리에서 JPEG 압축, 판독 실패 시 원본 사진 재촬영, 공식 제출 없는 USB 비교 모드.</article><article><b>1.0.2</b> · 실기기 확인에서 새 네이티브 메서드가 누락되어 기존 촬영으로 전환됐습니다. 개선 수치에서 제외했습니다.</article><article><b>1.0.1</b> · 세로 고정, 4:3 촬영, 사진 최대 1408×1056, 구간 시간 표시. 기존 기기 등록 유지.</article><article><b>1.0.0</b> · 가로 화면, 3:2 촬영, 그루 10 고정, 기기 보안 저장소와 클라우드 풀이 도입.</article></section><section><h2>소스 이력</h2>'+history.map(h=>'<article><b>'+h.name+'</b>　<code>'+h.id+'</code><p>'+h.change+'</p><small>'+h.test+'</small></article>').join('')+'</section>'
-}
-let all=[]
-function render(){
- const rows=all.filter(r=>!official||!$('#mode').value||r.mode===$('#mode').value)
- const s=summary(rows)
- const vs=[...new Set(rows.map(r=>r.version))]
- const latest=rows.slice(0,30).reverse()
- $('#data').innerHTML='<p><a href="/versions#models">AI 모델 6종 비교 →</a></p><p><a href="/versions#current">Android 실기기 촬영 비교 →</a></p><p><a href="/versions#experiment">동일 사진 20장으로 비교한 AI 처리 시간 보기 →</a></p><div class="grid">'+tile('확인한 제출',s.n+'건','채점 '+s.graded+'건')+tile('정답률',num(s.accuracy,'%',1),'채점된 답만 집계')+tile('전체 중앙값',ms(s.total),'촬영 + AI')+tile('촬영 중앙값',ms(s.capture),'이미지 준비')+tile('AI 중앙값',ms(s.ai),official?'서버 모델 호출':'마지막 요청 왕복')+tile('접수 시간 중앙값',num(s.elapsed,'초'),'문제 시작 → 접수')+tile('3초 이내 정답',rows.filter(x=>x.correct&&Number.isFinite(x.elapsed)&&x.elapsed<=3).length+'건','채점 '+s.graded+'건 중')+'</div>'+
- (rows.some(r=>r.attempts>0)?'<section><h2>재시도와 접수 시간</h2>'+table(['시도','제출','접수 중앙값','전체','촬영 준비','마지막 AI 요청 중앙값','정답률'],[true,false].map(first=>{
-  const a=summary(rows.filter(r=>first?r.attempts===1:r.attempts>1))
-  return [first?'한 번에 제출':'두 번 이상',a.n,num(a.elapsed,'초'),ms(a.total),ms(a.capture),ms(a.ai),num(a.accuracy,'%',1)]
- }))+'<p>시도 횟수가 남은 제출만 비교합니다. 문제 난이도와 촬영 환경도 시간에 영향을 줍니다.</p></section>':'')+
- (s.n?'<section><h2>최근 접수 시간</h2><div id="bars">'+latest.map(r=>'<i title="'+format(r.at)+' · '+r.elapsed+'초" style="height:'+Math.max(3,100*r.elapsed/Math.max(1,...latest.map(a=>a.elapsed)))+'%;background:'+(r.correct==null?'#82939e':r.correct?'#84efc1':'#ffaf93')+'"></i>').join('')+'</div><p>시각 미상은 순서 미확인 · 초록 정답 / 주황 오답 / 회색 채점 미확인</p></section>':'<section><h2>아직 확인된 제출이 없습니다</h2>첫 제출이 기록되면 이곳에 시간과 정답률이 표시됩니다.</section>')+
- '<section><h2>버전별 성적</h2>'+table(['소스','건수','정답률','접수','전체','촬영 준비','AI','제출 전 확인'],vs.map(v=>{const a=summary(rows.filter(r=>r.version===v));return [v,a.n,num(a.accuracy,'%',1),num(a.elapsed,'초'),...[a.total,a.capture,a.ai,a.check].map(ms)]}))+
- '<p>전체는 각 기록의 촬영 준비와 AI 시간을 더한 값입니다. 버전별 시간은 중앙값입니다. 측정하지 못한 값은 — 로 표시합니다. '+(official?'공식 AI는 서버에서 측정해 휴대폰 업로드는 빠집니다. 앱의 AI는 통신까지 포함합니다. 1.0.5부터 촬영 시간을 수집합니다.':'로컬 AI 시간은 마지막 요청 왕복, 촬영 준비에는 재시도 대기가 포함됩니다.')+'</p></section><section id="compare"></section>'+
- '<section><h2>제출 기록</h2>'+table(['시각 (KST)','문제','결과','접수','점수','시도','전체','촬영','AI','모델','소스'],rows.map(r=>[format(r.at),r.no,r.correct==null?'미확인':r.correct?'<b>정답</b>':'<span class="bad">오답</span>',num(r.elapsed,'초'),r.points??'—',r.attempts??'—',ms(totalMs(r.capture,r.ai)),ms(r.capture),ms(r.ai),r.model,r.version]))+'</section>'
- const ids=vs.filter(v=>v!=='미확인')
- const options=ids.map(v=>'<option>'+v+'</option>').join('')
- $('#compare').innerHTML='<h2>같은 문제로 전후 비교</h2>'+(ids.length<2?'<p>같은 문제를 서로 다른 두 소스 버전에서 풀면 비교를 시작합니다. 버전 미확인 기록은 제외합니다.</p>':'<select id="from">'+options+'</select> → <select id="to">'+options+'</select><div id="delta"></div>')
- if(ids.length>=2){
-  $('#from').selectedIndex=1
-  const compare=()=>{
-   const f=$('#from').value,t=$('#to').value,d=paired(rows,f,t)
-   $('#delta').innerHTML=f===t||!d.n?'<p>비교 가능한 공통 채점 문제가 없습니다.</p>':'<div class="grid">'+tile('공통 문제',d.n+'개')+tile('접수 시간 변화',signed(d.elapsed,'초'))+tile('정답률 변화',signed(d.accuracy,'%p'))+tile('전체 변화',signed(d.total,' ms'))+tile('AI 변화',signed(d.ai,' ms'))+'</div><p>촬영 준비 '+signed(d.capture,' ms')+' · 제출 전 확인 '+signed(d.check,' ms')+'</p><p>각 문제별 시간 중앙값 차이의 중앙값과 정답률 차이의 평균입니다. 음수 시간은 단축, 양수 정답률은 개선입니다.</p>'+[f,t].map(v=>'<p>'+v+' · '+(history.find(h=>h.id.startsWith(v))?.change||'변경 설명 미등록')+'</p>').join('')
-  }
-  $('#from').onchange=$('#to').onchange=compare;compare()
- }
-}
-if(route==='versions'){versions();modelReport();deviceReport();experiment()}
-else{
- $('#body').innerHTML='<h1>'+(official?'공식 서버':'로컬 연습')+' 리포트</h1><p>'+(official?'공식 서버에서 확인한 그루 10 기록입니다. 공개 시점에 수집하지 못한 결과는 누락될 수 있습니다. 소스는 AI 서버 버전이며 앱 버전은 미수집입니다.':'PC 출제실에 제출된 그루 10의 기록입니다. 소스는 로컬 서버 버전입니다.')+'</p><div class="line"><small id="updated"></small>'+(official?'<select id="mode"><option value="">전체</option><option value="practice">공식 연습</option><option value="contest">실전</option></select>':'')+'</div><div id="data"></div>'
- async function load(){
-  try{const r=await fetch('/api/report?source='+(official?'official':'local'));if(!r.ok)throw Error()
-   const next=await r.json()
-   if(!$('#data').innerHTML||JSON.stringify(all)!==JSON.stringify(next)){all=next;render()}
-   $('#updated').textContent=format(Date.now())+' 조회 · 30초마다 갱신'
-  }catch{$('#updated').textContent='기록을 불러오지 못했습니다. 다시 연결하는 중입니다.'}
- }
- if(official)$('#mode').onchange=render
- load();setInterval(load,30000)
-}
+
+if(route==='versions')experiments()
+else live()

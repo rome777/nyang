@@ -54,8 +54,10 @@ patch('ExpoCameraView','  fun takePicture(options:',`
             val b = nyangFocus(second)
             require(maxOf(a,b) > 0.0)
             val best = if (a > b && (legacy || a < b * 1.8)) first else second
+            // 업로드를 가볍게 하려고 768x576으로 줄인다. 실기기 사진 20장은 512px 저해상도에서도 모두 맞혔다.
+            val out = if (best.width > 768) android.graphics.Bitmap.createScaledBitmap(best, 768, 576, true) else best
             val bytes = java.io.ByteArrayOutputStream()
-            check(best.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bytes))
+            try { check(out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, bytes)) } finally { if (out !== best) out.recycle() }
             android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
           } finally {
             first.recycle()
