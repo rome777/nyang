@@ -33,7 +33,16 @@ async function api(path,data,ms=4000){
   return await r.json()
  }finally{clearTimeout(timer)}
 }
-async function capture(cam){
+async function capture(cam,old=false){
+ if(!old){
+  try{
+   const image=await cam._cameraRef.current.nyangFrame()
+   if(image?.startsWith('/9j/'))return {image,method:'preview'}
+  }catch{}
+ }
+ return {image:await original(cam),method:old?'original':'fallback'}
+}
+async function original(cam){
  const photo=await cam.takePictureAsync({quality:.93,shutterSound:false})
  let out
  try{
@@ -50,7 +59,7 @@ function Button({title,onPress,disabled,accent}){
  return <Pressable disabled={disabled} onPress={onPress} style={({pressed})=>[s.button,accent&&s.accent,(pressed||disabled)&&{opacity:.45}]}>
   <Text style={[s.bold,accent&&{color:'#102e26'}]}>{title}</Text></Pressable>
 }
-function Live({user,exit}){
+function Live({user,exit,bench}){
  const cam=useRef(null)
  const [timing,setTiming]=useState('')
  const [ready,setReady]=useState(false),[message,setMessage]=useState('카메라 준비 중'),[mode,setMode]=useState('공식 서버')
@@ -78,7 +87,7 @@ function Live({user,exit}){
      attempts++
      const started=Date.now()
      show(q.no+'번 · 자동 촬영')
-     const image=await capture(cam.current)
+     const {image,method}=await capture(cam.current,attempts>1)
      const captured=Date.now()
      if(stopped)return
      show(q.no+'번 · AI 풀이 중')
@@ -86,7 +95,7 @@ function Live({user,exit}){
      const solved=Date.now()
      if(stopped)return
      if(![1,2,3,4].includes(answer.choice)||(answer.number>0&&answer.number!==q.no)){
-      show('문제와 보기 4개를 맞춰 주세요');await wait(650);continue
+      show('문제와 보기 4개를 맞춰 주세요');await wait(120);continue
      }
      const current=Date.now()-started+1800<q.left?q:await api('/official-status')
      if(stopped)return
@@ -100,7 +109,7 @@ function Live({user,exit}){
       if(!r.ok)show(r.message||r.error||'접수 확인 필요')
       else{
        Vibration.vibrate(90)
-       setTiming('촬영 '+(captured-started)+'ms · AI '+(solved-captured)+'ms · 제출 '+(Date.now()-solved)+'ms')
+       setTiming((method==='preview'?'즉시 ':'사진 ')+(captured-started)+'ms · AI '+(solved-captured)+'ms · 제출 '+(Date.now()-solved)+'ms')
        show(r.question_no+'번 문제 · '+r.choice+'번 제출 · '+r.elapsed+'초'+(r.correct===undefined?'':r.correct?' · 정답 '+r.points+'점':' · 오답'))
       }
      }catch{show('접수 미확인 · 프로젝터 확인')}
@@ -110,18 +119,36 @@ function Live({user,exit}){
     }
    }
   }
-  if(ready)loop()
+  async function compare(){
+   const url='http://127.0.0.1:18792'
+   while(!stopped){
+    try{
+     const q=await (await fetch(url+'/next',{headers:{'Cache-Control':'no-cache'}})).json()
+     if(stopped)return
+     if(q.done){show('비교 완료');return}
+     if(!q.id){show('PC 문제 화면을 맞춰 주세요');await wait(250);continue}
+     show(q.old?'기존 촬영':'새 촬영')
+     const t=Date.now()
+     const {image,method}=await capture(cam.current,q.old)
+     const ms=Date.now()-t
+     if(stopped)return
+     setTiming(method+' · '+ms+'ms')
+     await fetch(url+'/frame',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:q.id,method,image,ms})})
+    }catch{show('USB 테스트 연결 대기');await wait(800)}
+   }
+  }
+  if(ready){if(bench)compare();else loop()}
   return ()=>{stopped=true;listener.remove()}
  },[ready])
  return <ScrollView contentContainerStyle={s.live}>
-  <View style={s.row}><Text style={s.title}>그루 10</Text><Text style={s.mint}>{mode}</Text></View>
+  <View style={s.row}><Text style={s.title}>그루 10</Text><Text style={s.mint}>{bench?'USB 비교 · 제출 없음':mode}</Text></View>
   <View style={s.preview}>
    <CameraView ref={cam} style={StyleSheet.absoluteFill} facing="back" animateShutter={false}
     onCameraReady={()=>setReady(true)} onMountError={()=>setMessage('카메라를 열 수 없습니다')}/>
    <View pointerEvents="none" style={s.frame}/>
   </View>
   <View style={s.panel}>
-   <Text style={s.mint}>자동 인식   /   4 : 3</Text>
+   <Text style={s.mint}>{bench?'촬영 비교':'자동 인식'}   /   4 : 3</Text>
    <Text style={s.title}>{message}</Text>
    {!!timing&&<Text style={s.sub}>{timing}</Text>}
    <Text style={s.sub}>문제 번호와 보기 4개가 모두 들어오도록 맞춰 주세요.</Text>
@@ -158,15 +185,15 @@ export default function App(){
   }catch{setNotice(remote?'서버 연결을 확인하세요':'처음 연결할 때는 PC와 USB 연결이 필요합니다')}
  }
  useEffect(()=>{connect()},[])
- async function start(){
+ async function start(bench=false){
   if(!permission?.granted){
    if(permission?.canAskAgain===false){await Linking.openSettings();return}
    if(!(await request()).granted)return
   }
-  setActive(true)
+  setActive(bench===true?'bench':'live')
  }
  return <View style={s.root}><StatusBar hidden/>
- {active?<Live user={{seat,token}} exit={()=>setActive(false)}/>:
+ {active?<Live bench={active==='bench'} user={{seat,token}} exit={()=>setActive(false)}/>:
  <ScrollView contentContainerStyle={s.wrap}>
   <View style={s.row}><Text style={s.title}>ฅ 냥이냥이</Text><Text style={s.mint}>공식 서버</Text></View>
   <View style={s.card}>
@@ -177,6 +204,7 @@ export default function App(){
   <Text style={s.bold}>세로로 들고 문제를 맞춰 주세요</Text>
   <Text style={s.sub}>4:3 영역에 문제 번호와 보기 4개를 담아 주세요. 사진을 OpenAI에 보내고 첫 답을 자동으로 제출합니다.</Text>
   {online?<Button accent title="자동 인식 시작" disabled={!token} onPress={start}/>:<Button title="다시 연결" onPress={()=>connect()}/>}
+  <Pressable style={{padding:10,alignItems:'center'}} onPress={()=>start(true)}><Text style={s.sub}>USB 촬영 비교 · PC로 사진 전송 · 제출 없음</Text></Pressable>
   <Pressable style={{padding:10,alignItems:'center'}} onPress={()=>connect(true)}><Text style={s.sub}>USB로 다시 등록</Text></Pressable>
  </ScrollView>}</View>
 }

@@ -5,3 +5,5 @@
 !package-lock.json
 !eas.json
 !icon.png
+
+!patch-camera.mjs

@@ -1,0 +1,57 @@
+import {readFileSync,writeFileSync} from 'node:fs'
+function patch(file,anchor,addition){
+ const path='node_modules/expo-camera/android/src/main/java/expo/modules/camera/'+file+'.kt'
+ const src=readFileSync(path,'utf8')
+ if(src.includes('nyangFrame'))return
+ if(!src.includes(anchor))throw Error(file+' API 변경')
+ writeFileSync(path,src.replace(anchor,addition+'\n'+anchor))
+}
+patch('CameraViewModule','      AsyncFunction("takePicture")',`
+      AsyncFunction("nyangFrame") { view: ExpoCameraView, promise: Promise ->
+        view.nyangFrame(promise)
+      }
+`)
+patch('ExpoCameraView','  fun takePicture(options:',`
+  private fun nyangFocus(b: android.graphics.Bitmap): Double {
+    val small = android.graphics.Bitmap.createScaledBitmap(b, 352, 264, true)
+    val p = IntArray(352 * 264)
+    small.getPixels(p, 0, 352, 0, 0, 352, 264)
+    if (small !== b) small.recycle()
+    fun g(i: Int) = (p[i] ushr 8) and 255
+    var score = 0.0
+    for (y in 12..250) for (x in 12..338) {
+      val i = y * 352 + x
+      val d = 4*g(i) - g(i-1) - g(i+1) - g(i-352) - g(i+352)
+      if (kotlin.math.abs(d) > 18) score += d*d
+    }
+    return score
+  }
+
+  fun nyangFrame(promise: Promise) {
+    scope.launch {
+      try {
+        val first = checkNotNull(previewView.bitmap)
+        require(first.width >= 720 && kotlin.math.abs(first.width * 3 - first.height * 4) <= 12)
+        kotlinx.coroutines.delay(36L)
+        val second = checkNotNull(previewView.bitmap)
+        val encoded = kotlinx.coroutines.withContext(Dispatchers.Default) {
+          try {
+            val a = nyangFocus(first)
+            val b = nyangFocus(second)
+            require(maxOf(a,b) > 100000.0)
+            val best = if (a > b) first else second
+            val bytes = java.io.ByteArrayOutputStream()
+            check(best.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bytes))
+            android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+          } finally {
+            first.recycle()
+            second.recycle()
+          }
+        }
+        promise.resolve(encoded)
+      } catch (e: Exception) {
+        promise.reject("E_NYANG_FRAME", "Frame unavailable", e)
+      }
+    }
+  }
+`)
