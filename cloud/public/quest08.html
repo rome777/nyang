@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>냥이냥이 · 두 번째 요청은 언제 보낼까?</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c171d;color:#f1faf8;font:16px/1.55 system-ui,'Malgun Gothic',sans-serif;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+main{max-width:1110px;margin:auto;padding:28px 32px}header,.row,nav,.axis{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-bottom:17px;border-bottom:1px solid #2a3d46}strong,a,.accent{color:#81edbf}a{text-decoration:none}a:hover{text-decoration:underline}header b{font-size:19px}h1{font-size:clamp(24px,3.2vw,36px);margin:24px 0 6px;letter-spacing:-.05em}p{margin:6px 0;color:#b7cbd0}nav{margin:25px 0 14px}button{font:inherit;cursor:pointer;color:#bdcdd1;background:transparent;border:1px solid #37535e;padding:7px 15px;border-radius:9px}button[aria-pressed=true]{color:#102420;background:#81edbf;border-color:#81edbf;font-weight:700}small,footer{font-size:14px;color:#a3bbc2}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}article,section{border:1px solid #29434f;background:#13252f;border-radius:16px;padding:18px 22px}h2{font-size:17px;margin:0 0 13px}article .row{display:grid;grid-template-columns:2em 1fr 90px;gap:10px;margin:6px 0;font-size:15px}em{height:12px;background:#243d47;border-radius:3px}i{height:100%;display:block;border-radius:3px;background:#809dbd}article .row:last-child i{background:#81edbf}article b{text-align:right}section{margin:14px 0}.axis{display:grid;grid-template-columns:40px repeat(var(--n),1fr);margin:5px 0;gap:6px;font-size:13px;color:#bbd2da;text-align:center}.cell{display:grid;gap:3px;background:#194840;color:#b6ffe2;padding:7px 2px;border-radius:6px}.bad{background:#60372f;color:#ffd7bd}.warn{color:#ffba90}.cell b{font-size:15px}footer{margin-top:15px}details{margin-top:10px}summary{cursor:pointer}.scroller{overflow:auto}.chart{min-width:560px}table{width:100%;text-align:left;font-size:14px}th,td{padding:6px}tr{background:#192f3a}
+@media(max-width:680px){main{padding:18px 14px}.grid{grid-template-columns:1fr}article,section{padding:14px}button{font-size:14px}}
+</style>
+<main>
+<header><b><strong>ฅ</strong> 냥이냥이　<small>MAIN QUEST 08</small></b><a href="/versions">실험 기록 ↗</a></header>
+<h1>두 번째 요청을 1초 늦추면 어떻게 될까?</h1>
+<p>v1은 같은 사진을 동시에 두 번 보냅니다. v2는 첫 답이 늦거나 실패할 때만 한 번 더 보냅니다.</p>
+<nav><div><button id="pre">배포 전 12문제</button> <button id="after">배포 후 새 8문제</button></div><small>2026. 12. 18.　·　GPT-4.1 mini　·　앱 1.0.6</small></nav>
+<div id="view" aria-live="polite"></div>
+<footer>풀이 서버의 AI 왕복 시간입니다. 촬영과 공식 접수는 제외했습니다. 비용은 호출당 $0.000554를 가정한 비교용 추정액입니다.<br>
+<a href="https://github.com/rome777/nyang/blob/main/REPORT.md">REPORT.md</a>　·　<a href="https://github.com/rome777/nyang/pull/1">개선 PR</a>　·　<a href="https://github.com/rome777/nyang/tree/main/quest08">익명 트레이스</a></footer>
+</main>
+<script type="module">
+import {median} from './stats.mjs'
+const sets=await fetch('./quest08.json').then(r=>r.json())
+const el=id=>document.getElementById(id)
+function draw(post){
+ el('pre').setAttribute('aria-pressed',!post);el('after').setAttribute('aria-pressed',post)
+ const rows=post?sets.post:sets.experiment
+ const groups=['v1','v2'].map(v=>rows.filter(x=>x.version===v))
+ const n=groups[0].length
+ const calls=groups.map(a=>a.reduce((s,x)=>s+x.calls,0))
+ const hits=groups.map(a=>a.filter(x=>x.correct).length)
+ const label=post?'<b class="warn">정답 유지 기준 미달 · v1 복구</b>':'<b class="accent">사전 기준 통과 · v2 배포</b>'
+ const bar=(title,x,fmt,limit=Math.max(...x))=>'<article><h2>'+title+'</h2>'+x.map((v,i)=>'<div class="row"><span>v'+(i+1)+'</span><em><i style="width:'+100*v/limit+'%"></i></em><b>'+fmt(v)+'</b></div>').join('')+'</article>'
+ const detail=rows.map(x=>'<tr><td>'+x.id+'</td><td>'+x.calls+'회</td><td>'+x.ms+' ms</td><td>'+(x.correct?'정답':'오답')+'</td></tr>').join('')
+ el('view').innerHTML='<div class="grid">'+bar('모델 호출 수',calls,x=>x+'회')+bar('정답 수',hits,x=>x+' / '+n,n)+bar('풀이 시간 중앙값',groups.map(a=>median(a.map(x=>x.ms))),x=>x+' ms')+bar('환산 비용',calls,x=>'$'+(x*.000554).toFixed(5))+'</div><section><div class="row"><h2>문항별 풀이 시간 (ms)</h2>'+label+'</div><div class="scroller"><div class="chart" style="--n:'+n+'"><div class="axis"><span>문항</span>'+groups[0].map(x=>'<span>'+x.id.slice(0,3)+'</span>').join('')+'</div>'+groups.map((a,i)=>'<div class="axis"><b>v'+(i+1)+'</b>'+a.map(x=>'<div class="cell '+(x.correct?'':'bad')+'"><b>'+x.ms+'</b>'+(x.correct?'정답':'오답')+'</div>').join('')+'</div>').join('')+'</div></div><p>'+(post?'N07에서만 두 방식의 채점이 갈렸습니다. N02와 N08은 양쪽 모두 틀렸습니다.':'D06의 인증 문제는 두 방식 모두 틀렸습니다. 정상 대조군 D09~D12는 모두 맞혔습니다.')+'</p><details><summary>호출별 트레이스 보기</summary><table><tr><th>ID</th><th>호출</th><th>시간</th><th>결과</th></tr>'+detail+'</table></details></section>'
+}
+el('pre').onclick=()=>draw(false)
+el('after').onclick=()=>draw(true)
+draw(true)
+</script></html>
