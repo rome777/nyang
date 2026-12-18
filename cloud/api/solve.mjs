@@ -12,7 +12,12 @@ export default async function handler(req,res){
  if(typeof image!=='string'||!image.startsWith('/9j/')||image.length>3500000)return res.status(400).json({})
  const start=Date.now()
  try{
-  const result=await solve(image)
+  // 인증된 비교 요청은 공식 서버 조회와 참가자 통계 기록을 모두 건너뛴다.
+  const test=req.body?.evaluation
+  const evaluating=['v1','v2'].includes(test)
+  let calls=0
+  const result=await solve(image,undefined,{control:test==='v1',onDispatch:()=>calls++})
+  if(evaluating)return res.json({...result,revision,version:test,calls,ms:Date.now()-start,model:process.env.NYANG_MODEL||'gpt-4.1-mini'})
   if(result.choice)waitUntil(observe(Date.now()-start,revision,req.body?.captureMs).catch(()=>{}))
   return res.json(result)
  }
