@@ -2,6 +2,8 @@
 
 ## Main Quest 08
 
+[REPORT.md 과제 보고서](REPORT.md) · [배포 후 비교 화면](https://nyang-speed-10.vercel.app/quest08.html)
+
 새 문제에서 정답 수가 6개에서 5개로 줄어 기존 동시 요청을 기본값으로 복구했다. 비교 모드 v2에서만 두 번째 요청을 1초 늦춘다. 휴대폰의 연속 촬영과 사진 한 장에 대한 서버의 예비 요청은 별도로 동작한다. [실험 계획](quest08/PLAN.md)과 [근거 트레이스](quest08/TRACES.md)에서 기준과 표본을 확인할 수 있다.
 
 - 외부 호출 없이 재생하려면 `node --test test.mjs quest08.test.mjs`를 실행한다.
