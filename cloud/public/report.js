@@ -153,7 +153,7 @@ async function experiments(){
  const med=(a,k)=>median(a.map(x=>x[k]))
  const phone=Object.keys(models.phone[0].models).map(k=>{const a=models.phone.map(r=>r.models[k]);return {label:k,x:median(a.map(x=>x.ms)),y:a.filter(x=>x.correct).length,pick:k==='gpt-4.1-mini'}})
  const best=phone.find(p=>p.pick)
- $('#body').innerHTML='<h1>실험 기록</h1><p>갤럭시 S21 실기기와 PC에서 같은 20문제로 비교한 결과입니다. 막대와 점에 마우스를 올리면 정확한 값이 나옵니다.</p>'+
+ $('#body').innerHTML='<h1>실험 기록</h1><a href="/quest08.html">Main Quest 08 · 같은 사진에 두 번째 요청이 필요할까? →</a><p>갤럭시 S21 실기기와 PC에서 같은 20문제로 비교한 결과입니다. 막대와 점에 마우스를 올리면 정확한 값이 나옵니다.</p>'+
   '<div class="hero"><div><small>촬영 시간 (중앙값)</small><span>'+Math.round(med(old,'ms')).toLocaleString('ko-KR')+' → '+Math.round(med(pre,'ms'))+'</span><small>단위 ms · 사진 저장 → 미리보기 촬영</small></div><div class="grid">'+
   tile('첫 사진 정답',pre.filter(x=>x.correct).length+' / 20','개선한 촬영 방식')+tile('촬영 + AI',ms(median(pre.map(r=>totalMs(r.ms,r.ai)))),'이전 '+ms(median(old.map(r=>totalMs(r.ms,r.ai)))))+tile('선택한 모델',esc(best.label),best.y+'/20 정답 · '+ms(best.x))+tile('AI 응답',ms(median(compare.map(x=>x.after.ms))),'짧은 출력 형식 적용 후')+'</div></div>'+
   '<section><h2>① 사진을 저장하지 않고 미리보기에서 바로 찍기</h2><p>이전에는 사진을 파일로 저장한 뒤 잘라서 다시 압축했습니다. 지금은 카메라 미리보기 두 장 중 더 선명한 쪽을 메모리에서 바로 JPEG로 만듭니다. 위 두 줄과 아래 두 줄은 따로 측정했습니다.</p>'+legend([['s1','촬영'],['s2','AI 풀이']])+'<div class="chart" data-chart="capture"></div></section>'+

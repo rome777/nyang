@@ -7,9 +7,11 @@ const agent=new Agent({keepAliveTimeout:120e3,keepAliveMaxTimeout:600e3,connecti
 const auth=()=>({Authorization:'Bearer '+(process.env.OPENAI_API_KEY||'').trim()})
 const send=(url,init)=>ufetch(url,{...init,dispatcher:agent})
 // 기존과 동일한 총 시간 안에서 느린 사진만 두 번째 요청을 시작한다.
+// 배포 후 정답 유지 조건 미달. 지연 방식은 명시적인 비교 실험에만 허용한다.
+export const ACTIVE_POLICY='v1'
 export const HEDGE=2
 export const BACKUP_MS=1000
-export async function solve(image,request=send,{control=false,onDispatch=()=>{}}={}){
+export async function solve(image,request=send,{control=ACTIVE_POLICY==='v1',onDispatch=()=>{}}={}){
  const tracked=(...args)=>{onDispatch();return request(...args)}
  const run=timeout=>race(image,tracked,timeout,control?0:BACKUP_MS)
  try{return await run(3500)}

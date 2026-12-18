@@ -16,7 +16,7 @@ export default async function handler(req,res){
   const test=req.body?.evaluation
   const evaluating=['v1','v2'].includes(test)
   let calls=0
-  const result=await solve(image,undefined,{control:test==='v1',onDispatch:()=>calls++})
+  const result=await solve(image,undefined,{control:evaluating?test==='v1':undefined,onDispatch:()=>calls++})
   if(evaluating)return res.json({...result,revision,version:test,calls,ms:Date.now()-start,model:process.env.NYANG_MODEL||'gpt-4.1-mini'})
   if(result.choice)waitUntil(observe(Date.now()-start,revision,req.body?.captureMs).catch(()=>{}))
   return res.json(result)
