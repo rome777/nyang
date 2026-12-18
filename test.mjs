@@ -192,18 +192,18 @@ test('흐린 경계보다 선명한 글자 경계를 우선한다',()=>{
  const score=row=>focusScore({width:7,height:5,data:Array(5).fill(row.flatMap(x=>[x,x,x,255])).flat()})
  assert.ok(score([0,0,0,255,255,255,255])>score([0,0,64,128,192,255,255]))
 })
-test('같은 사진을 두 번 동시에 보내고, 둘 다 시간 초과면 한 번만 더 보낸다',async()=>{
+test('둘 다 시간 초과면 다음 회차는 첫 성공에서 멈춘다',async()=>{
  let calls=0
  const a=await solve('jpeg',async()=>{
   if(++calls<=2)throw new DOMException('timeout','TimeoutError')
   return {ok:true,json:()=>({output:[{content:[{type:'output_text',text:'12:3'}]}]})}
  })
- assert.equal(calls,4)
+ assert.equal(calls,3)
  assert.equal(a.number,12)
  assert.equal(a.choice,3)
  assert.equal(a.retried,true)
 })
-test('동시에 보낸 두 요청 중 먼저 온 답을 쓰고 나머지는 취소한다',async()=>{
+test('첫 응답이 늦으면 예비 요청의 답을 쓰고 첫 요청을 취소한다',async()=>{
  const signals=[]
  const a=await solve('jpeg',async(_,{signal})=>{
   signals.push(signal)

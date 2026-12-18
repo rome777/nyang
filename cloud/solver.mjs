@@ -6,19 +6,39 @@ const API='https://api.openai.com/v1/responses'
 const agent=new Agent({keepAliveTimeout:120e3,keepAliveMaxTimeout:600e3,connections:16})
 const auth=()=>({Authorization:'Bearer '+(process.env.OPENAI_API_KEY||'').trim()})
 const send=(url,init)=>ufetch(url,{...init,dispatcher:agent})
-// 같은 사진을 두 번 동시에 보내 먼저 온 답을 쓴다. 가끔 생기는 수 초짜리 지연을 피한다.
+// 기존과 동일한 총 시간 안에서 느린 사진만 두 번째 요청을 시작한다.
 export const HEDGE=2
-export async function solve(image,request=send){
- try{return await race(image,request,3500)}
+export const BACKUP_MS=1000
+export async function solve(image,request=send,{control=false,onDispatch=()=>{}}={}){
+ const tracked=(...args)=>{onDispatch();return request(...args)}
+ const run=timeout=>race(image,tracked,timeout,control?0:BACKUP_MS)
+ try{return await run(3500)}
  catch(e){
   if(!(e.errors||[e]).some(x=>x?.name==='TimeoutError'))throw e.errors?.[0]||e
-  return {...await race(image,request,5000),retried:true}
+  return {...await run(5000),retried:true}
  }
 }
-async function race(image,request,timeout){
- const controllers=Array.from({length:HEDGE},()=>new AbortController())
- try{return await Promise.any(controllers.map(c=>read(image,request,AbortSignal.any([c.signal,AbortSignal.timeout(timeout)]))))}
- finally{for(const c of controllers)c.abort()}
+async function race(image,request,timeout,delay){
+ const controller=new AbortController()
+ const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)])
+ let timer,release
+ const gate=new Promise(resolve=>{release=resolve})
+ const primary=read(image,request,signal)
+ const backup=async()=>{
+  if(delay){
+   timer=setTimeout(release,delay)
+   primary.catch(release)
+   await gate
+   signal.throwIfAborted()
+  }
+  return read(image,request,signal)
+ }
+ try{return await Promise.any([primary,backup()])}
+ finally{
+  clearTimeout(timer)
+  controller.abort()
+  release()
+ }
 }
 async function read(image,request,signal){
  const res=await request(API,{
